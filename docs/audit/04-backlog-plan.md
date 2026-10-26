@@ -1,6 +1,6 @@
 # WONA — Backlog priorisé et plan d'exécution (26/10/2026)
 
-Statut : **lot 1 terminé et commité** (`05-rapport-lot1-securite.md`). **Lot 2 terminé le 26/10/2026** (82 tests OK, non commité ; `07-rapport-lot2-paiements.md`) — ne pas déployer avant le lot 5 (mobile). Lots 3 à 6 : à faire.
+Statut : **lot 1 terminé et commité** (`05-rapport-lot1-securite.md`). **Lot 2 terminé le 26/10/2026** (82 tests OK, non commité ; `07-rapport-lot2-paiements.md`) — ne pas déployer avant le lot 5 (mobile). **Lot 5 (mobile) terminé** (tsc OK, export Android OK, parcours sur appareil non vérifié ; `09-rapport-lot5-mobile.md`, non commité). Lots 3, 4 et 6 : à faire.
 
 Les identifiants entre parenthèses renvoient au rapport d'audit (S = sécurité, F = fonctionnel, O = opérations) et au registre des décisions (D-xx).
 
@@ -56,7 +56,7 @@ Dépend de D-05, D-08 et D-10.
 | L4.5 | PIN envoyé par SMS au destinataire ; preuve photo obligatoire (D-04) |
 | L4.6 | Facturation hebdomadaire de la commission au livreur, avec lien de paiement agrégateur et blocage au-delà d'un plafond (D-01-A). Intégration agrégateur : vérification du statut par API et webhook signé, avec idempotence |
 
-## Lot 5 — P1/P2 Mobile
+## Lot 5 — P1/P2 Mobile ✅ terminé (L5.4 navigation externe et L5.7 builds EAS restants)
 Agent : mobile-developer. Lire d'abord la doc Expo de la version retenue (D-16).
 
 | ID | Tâche |

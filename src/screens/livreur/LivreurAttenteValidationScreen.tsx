@@ -48,7 +48,7 @@ export default function LivreurAttenteValidationScreen({ navigation }: Props) {
   useFocusEffect(
     useCallback(() => {
       check(true).catch(() => {});
-      const interval = setInterval(() => check(true).catch(() => {}), 3000);
+      const interval = setInterval(() => check(true).catch(() => {}), 15000);
       return () => clearInterval(interval);
     }, [check]),
   );

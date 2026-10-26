@@ -609,6 +609,7 @@ class GrandLivreEtProfilTests(PaiementsTestCase):
                 format="json",
             )
         self.assertEqual(reponse.status_code, status.HTTP_201_CREATED)
+        self.assertRegex(reponse.data["code_pin_livraison"], r"^\d{6}$")
         envoyer.assert_called_once()
         self.assertEqual(envoyer.call_args.args[0], "+22890444444")
         self.assertIn(reponse.data["code_pin_livraison"], envoyer.call_args.args[1])

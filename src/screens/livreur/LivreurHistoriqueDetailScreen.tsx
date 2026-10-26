@@ -19,10 +19,11 @@ import TopBar from '../../components/TopBar';
 type Props = NativeStackScreenProps<RootStackParamList, 'LivreurHistoriqueDetail'>;
 
 const PAYMENT_LABELS: Record<Delivery['methode_paiement'], string> = {
-  especes: 'Espèces',
-  tmoney: 'TMoney',
+  mixx: 'Mixx by Yas',
   flooz: 'Flooz',
-  direct: 'Paiement direct',
+  tmoney: 'TMoney (ancien)',
+  especes: 'Espèces (ancien)',
+  direct: 'Paiement direct (ancien)',
 };
 
 export default function LivreurHistoriqueDetailScreen({ navigation, route }: Props) {

@@ -18,6 +18,7 @@ import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import { useAuth } from '../../context/AuthContext';
 import KeyboardScroll from '../../components/KeyboardScroll';
+import MobileMoneyCard from '../../components/MobileMoneyCard';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LivreurInscriptionDocuments'>;
 type DocumentType = DriverDocument['type'];
@@ -132,6 +133,13 @@ export default function LivreurInscriptionDocumentsScreen({ navigation }: Props)
       );
       return;
     }
+    if (!profile?.numero_mobile_money) {
+      Alert.alert(
+        'Compte de paiement manquant',
+        'Renseignez le numéro Mobile Money qui recevra le paiement de vos courses.',
+      );
+      return;
+    }
     navigation.replace('LivreurAttenteValidation');
   };
 
@@ -227,6 +235,7 @@ export default function LivreurInscriptionDocumentsScreen({ navigation }: Props)
           );
         })}
         <Text style={styles.help}>Formats JPG, PNG ou PDF · 5 Mo maximum par fichier.</Text>
+        {profile ? <MobileMoneyCard profile={profile} onSaved={setProfile} /> : null}
         <Button label="Soumettre mon dossier" icon="shield-check-outline" onPress={complete} />
       </KeyboardScroll>
     </View>

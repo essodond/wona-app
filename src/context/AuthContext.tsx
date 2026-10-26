@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Role, User } from '../types/api';
-import { authApi } from '../services/api';
-import { tokenStorage } from '../services/storage';
+import { ApiError, authApi, onSessionExpired } from '../services/api';
+import { tokenStorage, userStorage } from '../services/storage';
 
 type AuthContextValue = {
   user: User | null;
@@ -22,12 +22,29 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     try {
       const current = await authApi.me();
       setUser(current);
+      // Le cache est un confort : son échec ne doit jamais fermer la session.
+      userStorage.set(current).catch(() => {});
       return current;
-    } catch {
+    } catch (error) {
+      const refused =
+        error instanceof ApiError && (error.status === 401 || error.status === 403);
+      if (!refused) {
+        // Réseau coupé ou serveur indisponible : la session reste ouverte avec
+        // le dernier profil connu ; les écrans réessaieront plus tard.
+        const cached = await userStorage.get<User>().catch(() => null);
+        if (cached) setUser(cached);
+        return cached;
+      }
       await tokenStorage.clear();
       setUser(null);
       return null;
     }
+  }, []);
+
+  useEffect(() => {
+    // Session refusée par le serveur (jeton expiré ou révoqué).
+    onSessionExpired(() => setUser(null));
+    return () => onSessionExpired(null);
   }, []);
 
   useEffect(() => {
@@ -45,6 +62,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   const verifyOtp = useCallback(async (telephone: string, role: Role, code: string) => {
     const response = await authApi.verifyOtp(telephone, role, code);
     await tokenStorage.set(response.access, response.refresh);
+    userStorage.set(response.utilisateur).catch(() => {});
     setUser(response.utilisateur);
     return response.utilisateur;
   }, []);

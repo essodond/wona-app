@@ -80,12 +80,32 @@ export type DriverProfile = {
   derniere_position_lng?: string | null;
   position_mise_a_jour_le?: string | null;
   peut_accepter_course: boolean;
+  operateur_mobile_money: MobileMoneyOperator | '';
+  numero_mobile_money: string;
+  mobile_money_verifie: boolean;
   documents: DriverDocument[];
 };
 
-export type DriverSummary = Omit<DriverProfile, 'documents'> & {
-  documents?: DriverDocument[];
-};
+export type MobileMoneyOperator = 'mixx' | 'flooz';
+
+/** Fiche du livreur vue par le vendeur : ni documents ni données de compte. */
+export type DriverSummary = Pick<
+  DriverProfile,
+  | 'id'
+  | 'nom'
+  | 'telephone'
+  | 'ville'
+  | 'moyen_transport'
+  | 'immatriculation_moto'
+  | 'photo'
+  | 'statut_verification'
+  | 'statut_disponibilite'
+  | 'note_moyenne'
+  | 'nombre_avis'
+  | 'derniere_position_lat'
+  | 'derniere_position_lng'
+  | 'position_mise_a_jour_le'
+>;
 
 export type StatusHistory = {
   id: string;
@@ -97,13 +117,43 @@ export type StatusHistory = {
   date_creation: string;
 };
 
+export type PaymentMethod = 'mixx' | 'flooz' | 'tmoney' | 'especes' | 'direct';
+
 export type Payment = {
   id: string;
   type: 'livraison' | 'encaissement' | 'commission';
   montant: string;
-  methode: 'especes' | 'tmoney' | 'flooz' | 'direct';
+  methode: PaymentMethod;
   reference: string;
   statut: string;
+};
+
+export type PaymentTransaction = {
+  id: string;
+  type: 'paiement_vendeur' | 'versement_livreur' | 'remboursement_vendeur';
+  type_label: string;
+  statut: 'initiee' | 'en_attente' | 'confirmee' | 'echouee' | 'annulee';
+  statut_label: string;
+  montant: number;
+  frais: number;
+  devise: string;
+  operateur: MobileMoneyOperator;
+  numero: string;
+  message: string;
+  cree_le: string;
+  confirmee_le?: string | null;
+};
+
+export type DeliveryPayment = {
+  montants: {
+    prix: number;
+    frais: number;
+    total_a_payer: number;
+    commission_wona: number;
+    net_livreur: number;
+  };
+  paiement_confirme_le?: string | null;
+  transactions: PaymentTransaction[];
 };
 
 export type Delivery = {
@@ -134,8 +184,10 @@ export type Delivery = {
   instructions: string;
   photo_colis?: string | null;
   prix_livraison: string;
+  commission_wona: string;
   montant_a_recuperer?: string | null;
-  methode_paiement: 'especes' | 'tmoney' | 'flooz' | 'direct';
+  methode_paiement: PaymentMethod;
+  paiement_confirme_le?: string | null;
   urgence: 'normale' | 'urgente' | 'express';
   statut: DeliveryStatus;
   statut_label: string;
@@ -174,7 +226,10 @@ export type DeliveryStats = {
   livrees: number;
   annulees: number;
   en_cours: number;
+  /** Montant net pour un livreur (prix − commission), brut pour un vendeur. */
   montant_livraisons: number | string;
+  montant_brut?: number | string;
+  commissions_wona?: number | string;
 };
 
 export type AppNotification = {

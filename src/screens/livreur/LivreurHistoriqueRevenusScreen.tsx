@@ -129,7 +129,7 @@ export default function LivreurHistoriqueRevenusScreen() {
 
         <View style={styles.totalCard}>
           <View>
-            <Text style={styles.totalLabel}>Revenus des courses livrées</Text>
+            <Text style={styles.totalLabel}>Revenus nets des courses livrées</Text>
             <Text style={styles.total}>{money(stats?.montant_livraisons)}</Text>
             <Text style={styles.totalSub}>{stats?.livrees || 0} livraison(s) réussie(s)</Text>
           </View>
@@ -140,8 +140,8 @@ export default function LivreurHistoriqueRevenusScreen() {
 
         <View style={styles.summaryRow}>
           <Summary
-            label="Commissions suivies"
-            value={money(commissions)}
+            label="Commissions Wona"
+            value={money(stats?.commissions_wona ?? commissions)}
             icon="percent-outline"
           />
           <Summary

@@ -4,8 +4,10 @@ import type {
   AvailableDelivery,
   CourseMessage,
   Delivery,
+  DeliveryPayment,
   DeliveryStats,
   DriverProfile,
+  MobileMoneyOperator,
   Paginated,
   Role,
   SellerProfile,
@@ -18,6 +20,11 @@ export const API_URL = (
   process.env.EXPO_PUBLIC_API_URL || `http://${fallbackHost}:8000/api`
 ).replace(/\/$/, '');
 
+const REQUEST_TIMEOUT_MS = 20_000;
+// Photo de preuve (jusqu'à 5 Mo) ou paiement relayé au prestataire : plus long.
+const LONG_REQUEST_TIMEOUT_MS = 90_000;
+const MAX_PAGES = 10;
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -25,6 +32,42 @@ export class ApiError extends Error {
     public details?: unknown,
   ) {
     super(message);
+  }
+}
+
+/** Pas de réponse du serveur (coupure réseau, délai dépassé). */
+export class NetworkError extends ApiError {
+  constructor(message = 'Connexion impossible. Vérifiez votre réseau puis réessayez.') {
+    super(message, 0);
+  }
+}
+
+export function isNetworkError(error: unknown): error is NetworkError {
+  return error instanceof NetworkError;
+}
+
+/** Identifiant unique d'une action (paiement…) pour qu'un nouvel essai ne la double pas. */
+export function newIdempotencyKey(prefix = 'wona') {
+  const random = Math.random().toString(36).slice(2, 12);
+  return `${prefix}-${Date.now().toString(36)}-${random}`;
+}
+
+let sessionExpiredHandler: (() => void) | null = null;
+
+/** Appelé quand le serveur refuse définitivement la session. */
+export function onSessionExpired(handler: (() => void) | null) {
+  sessionExpiredHandler = handler;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch {
+    throw new NetworkError();
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -58,13 +101,18 @@ async function refreshAccessToken() {
   refreshPromise = (async () => {
     const { refresh } = await tokenStorage.get();
     if (!refresh) return null;
-    const response = await fetch(`${API_URL}/auth/token/rafraichir/`, {
+    // Une coupure réseau remonte en NetworkError : la session est conservée.
+    const response = await fetchWithTimeout(`${API_URL}/auth/token/rafraichir/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh }),
     });
     if (!response.ok) {
-      await tokenStorage.clear();
+      if (response.status === 400 || response.status === 401) {
+        // Jeton refusé par le serveur : la session est réellement terminée.
+        await tokenStorage.clear();
+        sessionExpiredHandler?.();
+      }
       return null;
     }
     const payload = (await response.json()) as { access: string; refresh?: string };
@@ -80,10 +128,11 @@ type ApiOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
   authenticated?: boolean;
   retry?: boolean;
+  long?: boolean;
 };
 
 export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
-  const { body, authenticated = true, retry = true, ...init } = options;
+  const { body, authenticated = true, retry = true, long = false, ...init } = options;
   const headers = new Headers(init.headers);
   const isFormData = body instanceof FormData;
   if (body !== undefined && !isFormData) headers.set('Content-Type', 'application/json');
@@ -92,15 +141,25 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
     if (access) headers.set('Authorization', `Bearer ${access}`);
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers,
-    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-  });
+  const response = await fetchWithTimeout(
+    `${API_URL}${path}`,
+    {
+      ...init,
+      headers,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+    },
+    long || isFormData ? LONG_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+  );
 
   if (response.status === 401 && authenticated && retry) {
     const access = await refreshAccessToken();
     if (access) return apiRequest<T>(path, { ...options, retry: false });
+    const { refresh } = await tokenStorage.get();
+    if (refresh) {
+      // Jeton de rafraîchissement encore présent : le serveur n'a pas pu le
+      // traiter (panne, limite). Ce n'est pas un refus de session.
+      throw new ApiError('Service momentanément indisponible. Réessayez.', 503);
+    }
   }
 
   if (response.status === 204) return undefined as T;
@@ -112,8 +171,20 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
   return payload as T;
 }
 
-function listResults<T>(payload: T[] | Paginated<T>) {
-  return Array.isArray(payload) ? payload : payload.results;
+/** Lit toutes les pages d'une liste paginée (limitée à MAX_PAGES). */
+async function listAll<T>(path: string): Promise<T[]> {
+  const first = await apiRequest<T[] | Paginated<T>>(path);
+  if (Array.isArray(first)) return first;
+  const results = [...first.results];
+  let next = first.next;
+  for (let page = 1; next && page < MAX_PAGES; page += 1) {
+    // `next` est une URL absolue : on garde le chemin après « /api ».
+    const nextPath = next.replace(/^.*?\/api(?=\/)/, '');
+    const payload = await apiRequest<Paginated<T>>(nextPath);
+    results.push(...payload.results);
+    next = payload.next;
+  }
+  return results;
 }
 
 function normalizeCoordinate(value: number) {
@@ -227,22 +298,15 @@ export type NewDelivery = {
   instructions?: string;
   prix_livraison: number;
   montant_a_recuperer: number;
-  methode_paiement: Delivery['methode_paiement'];
   urgence: Delivery['urgence'];
   publier?: boolean;
   photo_colis?: UploadAsset | null;
 };
 
 export const deliveryApi = {
-  list: async () =>
-    listResults(await apiRequest<Delivery[] | Paginated<Delivery>>('/courses/')),
+  list: () => listAll<Delivery>('/courses/'),
   get: (id: string) => apiRequest<Delivery>(`/courses/${id}/`),
-  available: async () =>
-    listResults(
-      await apiRequest<AvailableDelivery[] | Paginated<AvailableDelivery>>(
-        '/courses/disponibles/',
-      ),
-    ),
+  available: () => listAll<AvailableDelivery>('/courses/disponibles/'),
   create: (delivery: NewDelivery) => {
     if (delivery.photo_colis) {
       const form = new FormData();
@@ -264,21 +328,23 @@ export const deliveryApi = {
     }),
   confirmHandoff: (id: string) =>
     apiRequest<Delivery>(`/courses/${id}/confirmer_remise/`, { method: 'POST' }),
-  confirmDelivery: (id: string, pin: string, preuve?: UploadAsset | null) => {
-    if (preuve) {
-      const form = new FormData();
-      form.append('pin', pin);
-      form.append('preuve', preuve as unknown as Blob);
-      return apiRequest<Delivery>(`/courses/${id}/confirmer_livraison/`, {
-        method: 'POST',
-        body: form,
-      });
-    }
+  /** La photo de preuve est obligatoire (décision D-04). */
+  confirmDelivery: (id: string, pin: string, preuve: UploadAsset) => {
+    const form = new FormData();
+    form.append('pin', pin);
+    form.append('preuve', preuve as unknown as Blob);
     return apiRequest<Delivery>(`/courses/${id}/confirmer_livraison/`, {
       method: 'POST',
-      body: { pin },
+      body: form,
     });
   },
+  payment: (id: string) => apiRequest<DeliveryPayment>(`/courses/${id}/paiement/`),
+  pay: (id: string, operateur: MobileMoneyOperator, numero: string, cle_idempotence: string) =>
+    apiRequest<DeliveryPayment>(`/courses/${id}/paiement/`, {
+      method: 'POST',
+      body: { operateur, numero, cle_idempotence },
+      long: true,
+    }),
   cancel: (id: string, motif: string) =>
     apiRequest<Delivery>(`/courses/${id}/annuler/`, {
       method: 'POST',

@@ -10,6 +10,7 @@ import { driverApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useDeliveries } from '../../context/DeliveryContext';
 import { colors, radii, spacing, TAB_BAR_SPACE } from '../../theme';
+import MobileMoneyCard from '../../components/MobileMoneyCard';
 
 export default function LivreurProfilScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -86,6 +87,8 @@ export default function LivreurProfilScreen() {
           <Line icon="card-text-outline" label="Immatriculation" value={profile?.immatriculation_moto || 'Non renseignée'} />
           <Line icon="circle-slice-8" label="Disponibilité" value={profile?.statut_disponibilite || '—'} />
         </View>
+
+        {profile ? <MobileMoneyCard profile={profile} onSaved={setProfile} /> : null}
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Documents</Text>

@@ -463,7 +463,8 @@ class TransitionStatutSerializer(serializers.Serializer):
 
 
 class ConfirmationPinSerializer(serializers.Serializer):
-    pin = serializers.RegexField(r"^\d{4}$")
+    # 6 chiffres ; les courses créées avant le passage à 6 gardent 4 chiffres.
+    pin = serializers.RegexField(r"^(\d{4}|\d{6})$")
     # Photo obligatoire (décision D-04).
     preuve = serializers.ImageField(validators=[valider_taille_image])
 

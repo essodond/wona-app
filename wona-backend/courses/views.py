@@ -53,6 +53,12 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
+def generer_pin():
+    """PIN de remise à 6 chiffres (D-04)."""
+
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
 def executer_sans_bloquer(operation, course_id):
     """Opération financière consécutive à un changement déjà enregistré.
 
@@ -136,7 +142,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         publier = request.data.get("publier", True) not in {False, "false", "0", 0}
-        pin = f"{secrets.randbelow(10_000):04d}"
+        pin = generer_pin()
         course = serializer.save(
             vendeur=request.user.vendeur,
             statut="en_attente" if publier else "brouillon",
@@ -359,7 +365,7 @@ class CourseViewSet(viewsets.ModelViewSet):
             or course.statut in Course.STATUTS_TERMINAUX
         ):
             raise serializers.ValidationError("Impossible de régénérer ce code.")
-        pin = f"{secrets.randbelow(10_000):04d}"
+        pin = generer_pin()
         course.definir_pin(pin)
         course.save(update_fields=["code_pin_hash", "code_pin_apercu"])
         envoyer_pin_destinataire(course, pin)
@@ -402,7 +408,7 @@ class CourseViewSet(viewsets.ModelViewSet):
                 statut="brouillon",
                 **{nom: getattr(source, nom) for nom in noms_champs},
             )
-            pin = f"{secrets.randbelow(10_000):04d}"
+            pin = generer_pin()
             copie.definir_pin(pin)
             copie.save(update_fields=["code_pin_hash", "code_pin_apercu"])
             creer_historique(

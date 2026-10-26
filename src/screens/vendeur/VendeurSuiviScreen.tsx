@@ -21,6 +21,7 @@ import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import WonaMap from '../../components/WonaMap';
 import KeyboardScroll from '../../components/KeyboardScroll';
+import PaymentCard from '../../components/PaymentCard';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VendeurSuivi'>;
 
@@ -34,6 +35,9 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
     const value = await deliveryApi.get(route.params.courseId);
     setDelivery(value);
   }, [route.params.courseId]);
+  const reload = useCallback(() => {
+    load().catch(() => {});
+  }, [load]);
 
   useEffect(() => {
     load().catch((error) =>
@@ -192,6 +196,10 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
             <Text style={styles.waitingText}>La demande est visible par les livreurs validés.</Text>
           </View>
         )}
+
+        {(delivery.statut === 'acceptee' && delivery.livreur) || delivery.paiement_confirme_le ? (
+          <PaymentCard delivery={delivery} onPaid={reload} />
+        ) : null}
 
         <View style={styles.moneyCard}>
           <View>

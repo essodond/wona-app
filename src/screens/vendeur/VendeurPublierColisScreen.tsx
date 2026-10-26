@@ -40,9 +40,14 @@ type FormState = {
   prix_livraison: string;
   montant_a_recuperer: string;
   taille_colis: Delivery['taille_colis'];
-  methode_paiement: Delivery['methode_paiement'];
   urgence: Delivery['urgence'];
 };
+
+// Bornes imposées par le serveur (paramètres Wona) : contrôlées ici pour
+// prévenir le vendeur avant l'envoi.
+const PRIX_MINIMUM = 500;
+const PRIX_MAXIMUM = 25000;
+const COMMISSION_WONA = 300;
 
 const initialForm: FormState = {
   destinataire_nom: '',
@@ -54,7 +59,6 @@ const initialForm: FormState = {
   prix_livraison: '',
   montant_a_recuperer: '0',
   taille_colis: 'petit',
-  methode_paiement: 'especes',
   urgence: 'normale',
 };
 
@@ -166,6 +170,14 @@ export default function VendeurPublierColisScreen({ navigation }: Props) {
       Alert.alert(
         'Informations incomplètes',
         'Renseignez le destinataire, son numéro à 8 chiffres, les deux adresses, le colis et un prix de livraison.',
+      );
+      return;
+    }
+    const prix = Number(form.prix_livraison);
+    if (prix < PRIX_MINIMUM || prix > PRIX_MAXIMUM) {
+      Alert.alert(
+        'Prix hors limites',
+        `Le prix de livraison doit être compris entre ${PRIX_MINIMUM} et ${PRIX_MAXIMUM} FCFA.`,
       );
       return;
     }
@@ -335,19 +347,13 @@ export default function VendeurPublierColisScreen({ navigation }: Props) {
           <Field label="Prix proposé au livreur (FCFA) *" value={form.prix_livraison} onChangeText={(v) => update('prix_livraison', v.replace(/\D/g, ''))} keyboardType="number-pad" />
           <Field label="Montant à récupérer chez le destinataire (FCFA)" value={form.montant_a_recuperer} onChangeText={(v) => update('montant_a_recuperer', v.replace(/\D/g, ''))} keyboardType="number-pad" />
           <Text style={styles.hint}>
-            Le prix de livraison et l’argent à récupérer sont suivis séparément pour éviter toute confusion.
+            Entre {PRIX_MINIMUM} et {PRIX_MAXIMUM} FCFA. Dès qu’un livreur accepte, vous payez la course par Mixx
+            ou Flooz depuis Wona (frais de paiement en plus). Le livreur reçoit ce prix moins {COMMISSION_WONA} FCFA
+            de commission Wona, après la livraison.
           </Text>
-          <Text style={styles.label}>Mode de paiement</Text>
-          <ChoiceRow
-            value={form.methode_paiement}
-            choices={[
-              ['especes', 'Espèces'],
-              ['tmoney', 'TMoney'],
-              ['flooz', 'Flooz'],
-              ['direct', 'Direct'],
-            ]}
-            onChange={(value) => update('methode_paiement', value as Delivery['methode_paiement'])}
-          />
+          <Text style={styles.hint}>
+            Le montant à récupérer chez le destinataire est suivi séparément du prix de livraison.
+          </Text>
           <Text style={styles.label}>Urgence</Text>
           <ChoiceRow
             value={form.urgence}

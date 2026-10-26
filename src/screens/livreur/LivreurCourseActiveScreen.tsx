@@ -139,8 +139,13 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
   };
 
   const confirmDelivery = async () => {
-    if (pin.length !== 4) {
-      Alert.alert('PIN incomplet', 'Demandez les 4 chiffres au destinataire.');
+    // 6 chiffres ; les courses plus anciennes ont encore un PIN à 4 chiffres.
+    if (pin.length !== 4 && pin.length !== 6) {
+      Alert.alert('PIN incomplet', 'Demandez le code complet au destinataire.');
+      return;
+    }
+    if (!proof) {
+      Alert.alert('Photo obligatoire', 'Prenez une photo du colis remis avant de confirmer.');
       return;
     }
     setLoading(true);
@@ -170,8 +175,10 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
   }
 
   const next = NEXT_STEP[delivery.statut];
+  const waitingPayment = delivery.statut === 'acceptee' && !delivery.paiement_confirme_le;
   const waitingHandoff =
     delivery.statut === 'arrive_retrait' && !delivery.remise_confirmee_par_vendeur;
+  const netAmount = Number(delivery.prix_livraison) - Number(delivery.commission_wona || 0);
 
   return (
     <View style={styles.container}>
@@ -224,8 +231,8 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
 
         <View style={styles.moneyCard}>
           <View>
-            <Text style={styles.moneyLabel}>Votre course</Text>
-            <Text style={styles.moneyValue}>{money(delivery.prix_livraison)}</Text>
+            <Text style={styles.moneyLabel}>Vous recevez</Text>
+            <Text style={styles.moneyValue}>{money(netAmount)}</Text>
           </View>
           <View style={styles.moneyDivider} />
           <View>
@@ -234,7 +241,20 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
           </View>
         </View>
 
-        {waitingHandoff ? (
+        <Text style={styles.netHint}>
+          Prix {money(delivery.prix_livraison)} − commission Wona {money(delivery.commission_wona)}, versé
+          sur votre Mobile Money après la livraison.
+        </Text>
+
+        {waitingPayment ? (
+          <View style={styles.waiting}>
+            <MaterialCommunityIcons name="cash-clock" size={22} color={colors.primary} />
+            <Text style={styles.waitingText}>
+              En attente du paiement du vendeur. Ne partez qu’après la confirmation : la page se met à
+              jour toute seule.
+            </Text>
+          </View>
+        ) : waitingHandoff ? (
           <View style={styles.waiting}>
             <MaterialCommunityIcons name="timer-sand" size={22} color={colors.primary} />
             <Text style={styles.waitingText}>
@@ -260,15 +280,16 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
             <TextInput
               style={styles.pinInput}
               value={pin}
-              onChangeText={(value) => setPin(value.replace(/\D/g, '').slice(0, 4))}
+              onChangeText={(value) => setPin(value.replace(/\D/g, '').slice(0, 6))}
               keyboardType="number-pad"
-              maxLength={4}
-              placeholder="••••"
+              maxLength={6}
+              placeholder="••••••"
+              accessibilityLabel="Code PIN remis par le destinataire"
               placeholderTextColor={colors.textTertiary}
               secureTextEntry
             />
             <Button
-              label={proof ? 'Photo de preuve ajoutée' : 'Ajouter une photo de preuve'}
+              label={proof ? 'Photo de preuve ajoutée' : 'Photo de preuve (obligatoire)'}
               icon={proof ? 'check-circle' : 'camera-outline'}
               variant="secondary"
               onPress={takeProof}
@@ -402,6 +423,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radii.lg,
   },
+  netHint: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
   moneyLabel: { fontSize: 10, color: colors.textSecondary },
   moneyValue: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   moneyDivider: { width: 1, height: 36, backgroundColor: 'rgba(0,100,148,.2)' },
