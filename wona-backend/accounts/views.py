@@ -6,6 +6,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers, status
+from rest_framework.exceptions import Throttled
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -14,7 +15,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from core.models import Notification
 from core.utils import adresse_ip, journaliser
-from core.sms import envoyer_sms
+from core.sms import code_test_applicable, envoyer_sms
 
 from .models import AppareilNotification, CodeOTP, Utilisateur
 from .serializers import (
@@ -48,16 +49,53 @@ class DemandeOTPView(APIView):
         telephone = serializer.validated_data["telephone"]
         role = serializer.validated_data["role"]
 
-        utilisateur = Utilisateur.objects.filter(telephone=telephone).first()
-        if utilisateur and utilisateur.role != role:
-            # Réponse volontairement générique pour ne pas révéler les comptes.
-            return Response(
-                {"message": "Si ce numéro peut être utilisé, un code a été envoyé."}
+        reponse_generique = {
+            "message": "Si ce numéro peut être utilisé, un code a été envoyé.",
+            "expire_dans": settings.OTP_TTL_SECONDS,
+        }
+
+        # Plafond par numéro, compté en base : il s'applique quels que soient
+        # l'adresse IP et le worker, et borne la force brute sur un compte.
+        maintenant = timezone.now()
+        demandes = CodeOTP.objects.filter(telephone=telephone)
+        if (
+            demandes.filter(
+                date_creation__gte=maintenant - timedelta(minutes=15)
+            ).count()
+            >= settings.OTP_MAX_DEMANDES_15_MIN
+            or demandes.filter(
+                date_creation__gte=maintenant - timedelta(days=1)
+            ).count()
+            >= settings.OTP_MAX_DEMANDES_JOUR
+        ):
+            raise Throttled(
+                detail="Trop de demandes de code pour ce numéro. Réessayez plus tard."
             )
 
+        utilisateur = Utilisateur.objects.filter(telephone=telephone).first()
+        if utilisateur and utilisateur.role != role:
+            # Réponse identique au cas nominal pour ne pas révéler les comptes.
+            # La demande est tracée par un code inutilisable : elle compte dans
+            # le plafond comme une demande normale.
+            CodeOTP.objects.create(
+                telephone=telephone,
+                role=role,
+                code=make_password(None),
+                expire_le=maintenant,
+                utilise=True,
+                utilise_le=maintenant,
+                adresse_ip=adresse_ip(request),
+            )
+            return Response(reponse_generique, status=status.HTTP_202_ACCEPTED)
+
         # Une campagne de test peut utiliser un code partage, defini uniquement
-        # dans l'environnement du serveur. Il n'est jamais renvoye par l'API.
-        code_clair = settings.OTP_TEST_CODE or f"{secrets.randbelow(1_000_000):06d}"
+        # dans l'environnement du serveur et limite aux numeros de test. Il
+        # n'est jamais renvoye par l'API.
+        code_clair = (
+            settings.OTP_TEST_CODE
+            if code_test_applicable(telephone)
+            else f"{secrets.randbelow(1_000_000):06d}"
+        )
         CodeOTP.objects.filter(
             telephone=telephone, role=role, utilise=False
         ).update(utilise=True, utilise_le=timezone.now())
@@ -74,10 +112,7 @@ class DemandeOTPView(APIView):
             f"Votre code Wona est {code_clair}. Il expire dans 5 minutes.",
         )
 
-        payload = {
-            "message": "Si ce numéro peut être utilisé, un code a été envoyé.",
-            "expire_dans": settings.OTP_TTL_SECONDS,
-        }
+        payload = dict(reponse_generique)
         if settings.OTP_DEBUG_RETURN_CODE:
             payload["code_developpement"] = code_clair
         return Response(payload, status=status.HTTP_202_ACCEPTED)
@@ -89,14 +124,22 @@ class VerificationOTPView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "otp_verify"
 
-    @transaction.atomic
     def post(self, request):
         serializer = VerificationOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        telephone = serializer.validated_data["telephone"]
-        role = serializer.validated_data["role"]
-        code_clair = serializer.validated_data["code"]
-        nom = serializer.validated_data.get("nom", "").strip()
+        # L'échec est levé hors de la transaction : sinon le rollback annulerait
+        # l'incrément du compteur d'essais et le verrouillage ne jouerait jamais.
+        erreur, reponse = self._verifier(request, serializer.validated_data)
+        if erreur:
+            raise serializers.ValidationError(erreur)
+        return reponse
+
+    @transaction.atomic
+    def _verifier(self, request, donnees):
+        telephone = donnees["telephone"]
+        role = donnees["role"]
+        code_clair = donnees["code"]
+        nom = donnees.get("nom", "").strip()
 
         otp = (
             CodeOTP.objects.select_for_update()
@@ -105,8 +148,9 @@ class VerificationOTPView(APIView):
             .first()
         )
         if not otp or not otp.est_valide:
-            raise serializers.ValidationError(
-                {"code": "Code invalide ou expiré. Demandez un nouveau code."}
+            return (
+                {"code": "Code invalide ou expiré. Demandez un nouveau code."},
+                None,
             )
         if not check_password(code_clair, otp.code):
             otp.tentatives += 1
@@ -114,7 +158,7 @@ class VerificationOTPView(APIView):
                 otp.utilise = True
                 otp.utilise_le = timezone.now()
             otp.save(update_fields=["tentatives", "utilise", "utilise_le"])
-            raise serializers.ValidationError({"code": "Code invalide."})
+            return {"code": "Code invalide."}, None
 
         otp.utilise = True
         otp.utilise_le = timezone.now()
@@ -127,9 +171,7 @@ class VerificationOTPView(APIView):
         )
         nouveau_compte = utilisateur is None
         if utilisateur and utilisateur.role != role:
-            raise serializers.ValidationError(
-                {"role": "Ce numéro est déjà associé à un autre profil."}
-            )
+            return {"role": "Ce numéro est déjà associé à un autre profil."}, None
         if utilisateur is None:
             utilisateur = Utilisateur.objects.create_user(
                 telephone=telephone,
@@ -151,7 +193,7 @@ class VerificationOTPView(APIView):
             utilisateur.livreur.save(update_fields=["nom"])
 
         tokens = creer_jetons(utilisateur)
-        return Response(
+        return None, Response(
             {
                 **tokens,
                 "nouveau_compte": nouveau_compte,

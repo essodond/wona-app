@@ -85,8 +85,12 @@ class AdminCourseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Course
-        fields = "__all__"
-        read_only_fields = [field.name for field in Course._meta.fields]
+        # Le hachage du PIN ne quitte jamais l'API : 10 000 essais hors ligne
+        # suffiraient à le retrouver.
+        exclude = ["code_pin_hash"]
+        read_only_fields = [
+            field.name for field in Course._meta.fields if field.name != "code_pin_hash"
+        ]
 
 
 class AdminSignalementSerializer(serializers.ModelSerializer):

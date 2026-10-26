@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from core.fichiers import CheminAleatoire, valider_taille_image
+
 
 class Vendeur(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -17,7 +19,12 @@ class Vendeur(models.Model):
     adresse = models.CharField(max_length=255, blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    logo = models.ImageField(upload_to="vendeurs/logos/", null=True, blank=True)
+    logo = models.ImageField(
+        upload_to=CheminAleatoire("vendeurs/logos/"),
+        validators=[valider_taille_image],
+        null=True,
+        blank=True,
+    )
     whatsapp = models.CharField(max_length=20, blank=True)
     note_moyenne = models.DecimalField(max_digits=3, decimal_places=2, default=0)
     nombre_avis = models.PositiveIntegerField(default=0)

@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 
+from core.fichiers import CheminAleatoire, valider_document, valider_taille_image
+
 
 def valider_taille_document(fichier):
     limite = 5 * 1024 * 1024
@@ -47,7 +49,12 @@ class Livreur(models.Model):
         default="moto",
     )
     immatriculation_moto = models.CharField(max_length=50, blank=True)
-    photo = models.ImageField(upload_to="livreurs/profils/", null=True, blank=True)
+    photo = models.ImageField(
+        upload_to=CheminAleatoire("livreurs/profils/"),
+        validators=[valider_taille_image],
+        null=True,
+        blank=True,
+    )
     statut_verification = models.CharField(
         max_length=15,
         choices=STATUT_VERIFICATION,
@@ -112,10 +119,11 @@ class Document(models.Model):
     )
     type = models.CharField(max_length=20, choices=TYPE_CHOICES)
     fichier = models.FileField(
-        upload_to="documents/livreurs/",
+        upload_to=CheminAleatoire("documents/livreurs/"),
         validators=[
             FileExtensionValidator(["jpg", "jpeg", "png", "pdf"]),
             valider_taille_document,
+            valider_document,
         ],
     )
     statut = models.CharField(

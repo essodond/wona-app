@@ -1,3 +1,6 @@
+import ipaddress
+
+from django.conf import settings
 from django.db import transaction
 
 from .models import JournalAudit, Notification
@@ -5,10 +8,23 @@ from .push import envoyer_notification_push
 
 
 def adresse_ip(request):
+    """Adresse du client, lue comme le fait le throttling DRF.
+
+    Seule l'entrée ajoutée par le dernier proxy de confiance est retenue : les
+    valeurs placées plus à gauche dans X-Forwarded-For sont fournies par le
+    client et ne sont pas fiables.
+    """
+
+    adresse = request.META.get("REMOTE_ADDR")
+    nombre_proxys = getattr(settings, "NUM_PROXIES", 0)
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    if nombre_proxys > 0 and forwarded:
+        adresses = [valeur.strip() for valeur in forwarded.split(",")]
+        adresse = adresses[-min(nombre_proxys, len(adresses))]
+    try:
+        return str(ipaddress.ip_address(adresse))
+    except (TypeError, ValueError):
+        return None
 
 
 def journaliser(request, action, cible=None, details=None):

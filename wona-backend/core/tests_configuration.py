@@ -1,0 +1,56 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from django.test import SimpleTestCase
+
+
+DOSSIER_API = Path(__file__).resolve().parent.parent
+CLE_FACTICE = "test-" + "k" * 60
+
+
+def charger_configuration(**variables):
+    """Importe les réglages dans un processus neuf avec l'environnement donné."""
+
+    environnement = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings"}
+    environnement.update(variables)
+    return subprocess.run(
+        [sys.executable, "-c", "import django; django.setup()"],
+        cwd=DOSSIER_API,
+        env=environnement,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+class GardeFousConfigurationTests(SimpleTestCase):
+    def test_debug_refuse_sur_railway(self):
+        resultat = charger_configuration(
+            DEBUG="True", RAILWAY_ENVIRONMENT_NAME="production"
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("DEBUG ne doit jamais", resultat.stderr)
+
+    def test_code_test_sans_liste_de_numeros_refuse_en_production(self):
+        resultat = charger_configuration(
+            DEBUG="False",
+            SECRET_KEY=CLE_FACTICE,
+            OTP_DEBUG_RETURN_CODE="False",
+            OTP_TEST_CODE="482731",
+            OTP_TEST_NUMEROS="",
+            SMS_PROVIDER_URL="",
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("OTP_TEST_NUMEROS", resultat.stderr)
+
+    def test_production_valide_demarre(self):
+        resultat = charger_configuration(
+            DEBUG="False",
+            SECRET_KEY=CLE_FACTICE,
+            OTP_DEBUG_RETURN_CODE="False",
+            OTP_TEST_CODE="",
+            SMS_PROVIDER_URL="https://sms.example.test/envoi",
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)

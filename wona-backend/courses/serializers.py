@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from accounts.validators import normaliser_telephone
-from livreurs.serializers import LivreurSerializer
+from core.fichiers import valider_taille_image
 
 from .models import (
     Avis,
@@ -11,6 +11,16 @@ from .models import (
     Paiement,
     Signalement,
 )
+
+
+STATUTS_ACTIFS = {
+    "acceptee",
+    "en_route_retrait",
+    "arrive_retrait",
+    "colis_recupere",
+    "en_livraison",
+    "echec",
+}
 
 
 class HistoriqueStatutSerializer(serializers.ModelSerializer):
@@ -136,7 +146,7 @@ class CourseDisponibleSerializer(serializers.ModelSerializer):
 
 class CourseSerializer(serializers.ModelSerializer):
     vendeur_detail = serializers.SerializerMethodField()
-    livreur_detail = LivreurSerializer(source="livreur", read_only=True)
+    livreur_detail = serializers.SerializerMethodField()
     statut_label = serializers.CharField(source="get_statut_display", read_only=True)
     historique_statuts = HistoriqueStatutSerializer(many=True, read_only=True)
     paiements = PaiementSerializer(many=True, read_only=True)
@@ -220,6 +230,53 @@ class CourseSerializer(serializers.ModelSerializer):
     def validate_destinataire_telephone(self, value):
         return normaliser_telephone(value)
 
+    def get_livreur_detail(self, obj):
+        """Fiche du livreur sans ses pièces d'identité.
+
+        La position n'est communiquée que pendant la course : une fois la
+        livraison terminée, le vendeur ne peut plus suivre le livreur.
+        """
+
+        livreur = obj.livreur
+        if livreur is None:
+            return None
+        request = self.context.get("request")
+        photo = None
+        if livreur.photo:
+            photo = (
+                request.build_absolute_uri(livreur.photo.url)
+                if request
+                else livreur.photo.url
+            )
+        course_active = obj.statut in STATUTS_ACTIFS
+
+        def decimal_ou_none(valeur):
+            # Même format que les DecimalField DRF (chaîne) pour le mobile.
+            return None if valeur is None else str(valeur)
+
+        return {
+            "id": str(livreur.id),
+            "nom": livreur.nom,
+            "telephone": livreur.utilisateur.telephone,
+            "ville": livreur.ville,
+            "moyen_transport": livreur.moyen_transport,
+            "immatriculation_moto": livreur.immatriculation_moto,
+            "photo": photo,
+            "statut_verification": livreur.statut_verification,
+            "statut_disponibilite": livreur.statut_disponibilite,
+            "note_moyenne": decimal_ou_none(livreur.note_moyenne),
+            "nombre_avis": livreur.nombre_avis,
+            "derniere_position_lat": decimal_ou_none(
+                livreur.derniere_position_lat if course_active else None
+            ),
+            "derniere_position_lng": decimal_ou_none(
+                livreur.derniere_position_lng if course_active else None
+            ),
+            "position_mise_a_jour_le": (
+                livreur.position_mise_a_jour_le if course_active else None
+            ),
+        }
+
     def get_vendeur_detail(self, obj):
         data = {
             "nom": obj.vendeur.nom,
@@ -300,6 +357,10 @@ class CourseSerializer(serializers.ModelSerializer):
             data["arrivee_longitude"] = None
             data["instructions"] = ""
             data["montant_a_recuperer"] = None
+            # Les lignes de paiement (dont le montant à encaisser) et
+            # l'historique restent réservés aux participants.
+            data["paiements"] = []
+            data["historique_statuts"] = []
         return data
 
     def get_peut_modifier(self, obj):
@@ -354,7 +415,7 @@ class TransitionStatutSerializer(serializers.Serializer):
 
 class ConfirmationPinSerializer(serializers.Serializer):
     pin = serializers.RegexField(r"^\d{4}$")
-    preuve = serializers.ImageField(required=False)
+    preuve = serializers.ImageField(required=False, validators=[valider_taille_image])
 
 
 class AnnulationSerializer(serializers.Serializer):

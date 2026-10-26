@@ -5,6 +5,7 @@ externe. En production, les secrets, hôtes et origines doivent être fournis pa
 l'environnement.
 """
 
+import os
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -16,7 +17,12 @@ from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DEBUG = config("DEBUG", default=True, cast=bool)
+# Sécurité par défaut : le mode debug doit être activé explicitement en local.
+DEBUG = config("DEBUG", default=False, cast=bool)
+if DEBUG and any(
+    os.environ.get(nom) for nom in ("RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME")
+):
+    raise ImproperlyConfigured("DEBUG ne doit jamais être activé sur Railway.")
 _development_secret = "dev-only-change-me-before-production"
 SECRET_KEY = config("SECRET_KEY", default=_development_secret)
 if not DEBUG and SECRET_KEY == _development_secret:
@@ -121,7 +127,13 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Nombre de proxys de confiance devant l'API (Railway : 1, à confirmer).
+# L'adresse cliente est lue à cette position dans X-Forwarded-For : un client
+# ne peut donc pas choisir son identité pour contourner les limites de débit.
+NUM_PROXIES = config("NUM_PROXIES", default=0 if DEBUG else 1, cast=int)
+
 REST_FRAMEWORK = {
+    "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
@@ -193,9 +205,23 @@ CSRF_TRUSTED_ORIGINS = config(
 
 OTP_TTL_SECONDS = config("OTP_TTL_SECONDS", default=300, cast=int)
 OTP_DEBUG_RETURN_CODE = config("OTP_DEBUG_RETURN_CODE", default=DEBUG, cast=bool)
+OTP_MAX_DEMANDES_15_MIN = config("OTP_MAX_DEMANDES_15_MIN", default=3, cast=int)
+OTP_MAX_DEMANDES_JOUR = config("OTP_MAX_DEMANDES_JOUR", default=10, cast=int)
 OTP_TEST_CODE = config("OTP_TEST_CODE", default="").strip()
 if OTP_TEST_CODE and not re.fullmatch(r"\d{6}", OTP_TEST_CODE):
     raise ImproperlyConfigured("OTP_TEST_CODE doit contenir exactement 6 chiffres.")
+# Numéros autorisés à utiliser le code de test (8 chiffres, séparés par des
+# virgules). Obligatoire hors debug : le code partagé n'ouvre jamais un compte
+# réel.
+OTP_TEST_NUMEROS = [
+    "+228" + re.sub(r"\D", "", numero)[-8:]
+    for numero in config("OTP_TEST_NUMEROS", default="", cast=Csv())
+    if re.sub(r"\D", "", numero)
+]
+if OTP_TEST_CODE and not DEBUG and not OTP_TEST_NUMEROS:
+    raise ImproperlyConfigured(
+        "OTP_TEST_CODE exige OTP_TEST_NUMEROS en production."
+    )
 if not DEBUG and OTP_DEBUG_RETURN_CODE:
     raise ImproperlyConfigured(
         "OTP_DEBUG_RETURN_CODE doit être désactivé en production."
@@ -205,7 +231,7 @@ SMS_PROVIDER_URL = config("SMS_PROVIDER_URL", default="")
 SMS_PROVIDER_TOKEN = config("SMS_PROVIDER_TOKEN", default="")
 SMS_SENDER = config("SMS_SENDER", default="WONA")
 SMS_TIMEOUT_SECONDS = config("SMS_TIMEOUT_SECONDS", default=8, cast=int)
-if not DEBUG and not SMS_PROVIDER_URL and not OTP_TEST_CODE:
+if not DEBUG and not SMS_PROVIDER_URL and not (OTP_TEST_CODE and OTP_TEST_NUMEROS):
     raise ImproperlyConfigured(
         "SMS_PROVIDER_URL doit être définie en production pour l'authentification OTP."
     )

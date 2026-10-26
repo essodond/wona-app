@@ -5,9 +5,10 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
 from core.permissions import EstLivreurValide, EstVendeur
 from core.utils import journaliser, notifier
@@ -25,12 +26,17 @@ from .serializers import (
 )
 from .services import (
     accepter_course,
+    est_participant,
     changer_statut_course,
     confirmer_livraison_pin,
     creer_historique,
     creer_paiements,
     recalculer_note,
 )
+
+
+class TeleversementThrottle(UserRateThrottle):
+    scope = "uploads"
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -54,10 +60,14 @@ class CourseViewSet(viewsets.ModelViewSet):
         if user.role == "vendeur" and hasattr(user, "vendeur"):
             return base.filter(vendeur=user.vendeur)
         if user.role == "livreur" and hasattr(user, "livreur"):
-            return base.filter(
-                Q(livreur=user.livreur)
-                | Q(statut="en_attente", livreur__isnull=True)
-            )
+            # Seul un livreur validé consulte les demandes ouvertes ; un compte
+            # en attente, refusé ou suspendu ne voit que ses propres courses.
+            if user.livreur.statut_verification == "valide":
+                return base.filter(
+                    Q(livreur=user.livreur)
+                    | Q(statut="en_attente", livreur__isnull=True)
+                )
+            return base.filter(livreur=user.livreur)
         return base.none()
 
     def get_permissions(self):
@@ -66,6 +76,12 @@ class CourseViewSet(viewsets.ModelViewSet):
         if self.action in {"disponibles", "accepter"}:
             return [EstLivreurValide()]
         return super().get_permissions()
+
+    def get_throttles(self):
+        throttles = super().get_throttles()
+        if self.action == "signalements" and self.request.method == "POST":
+            throttles.append(TeleversementThrottle())
+        return throttles
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -117,6 +133,12 @@ class CourseViewSet(viewsets.ModelViewSet):
         if zone:
             queryset = queryset.filter(zone_depart__icontains=zone)
         if prix_min:
+            try:
+                prix_min = int(prix_min)
+            except ValueError:
+                raise serializers.ValidationError(
+                    {"prix_min": "Saisissez un montant entier."}
+                ) from None
             queryset = queryset.filter(prix_livraison__gte=prix_min)
         page = self.paginate_queryset(queryset)
         serializer = CourseDisponibleSerializer(
@@ -219,12 +241,11 @@ class CourseViewSet(viewsets.ModelViewSet):
             nouveau = "annulee_livreur"
         else:
             raise serializers.ValidationError("Rôle non autorisé.")
+        # La libération du livreur a lieu dans la transaction du changement
+        # de statut (services.liberer_livreur).
         course = changer_statut_course(
             course.id, request, nouveau, serializer.validated_data["motif"]
         )
-        if course.livreur_id:
-            course.livreur.statut_disponibilite = "disponible"
-            course.livreur.save(update_fields=["statut_disponibilite"])
         return Response(self.get_serializer(course).data)
 
     @action(detail=True, methods=["post"])
@@ -327,21 +348,24 @@ class CourseViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get", "post"])
     def signalements(self, request, pk=None):
         course = self.get_object()
+        if not est_participant(course, request.user):
+            raise PermissionDenied("Vous ne participez pas à cette livraison.")
         if request.method == "GET":
             return Response(
                 SignalementSerializer(course.signalements.all(), many=True).data
             )
         serializer = SignalementSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        signalement = serializer.save(course=course, auteur=request.user)
-        if course.statut not in Course.STATUTS_TERMINAUX:
-            changer_statut_course(
-                course.id,
-                request,
-                "litige",
-                f"Signalement : {signalement.get_motif_display()}",
-            )
-        journaliser(request, "course.signalee", signalement)
+        with transaction.atomic():
+            signalement = serializer.save(course=course, auteur=request.user)
+            if course.statut not in Course.STATUTS_TERMINAUX:
+                changer_statut_course(
+                    course.id,
+                    request,
+                    "litige",
+                    f"Signalement : {signalement.get_motif_display()}",
+                )
+            journaliser(request, "course.signalee", signalement)
         return Response(
             SignalementSerializer(signalement).data,
             status=status.HTTP_201_CREATED,

@@ -4,6 +4,8 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
 
+from core.fichiers import CheminAleatoire, valider_taille_image
+
 from .managers import UtilisateurManager
 
 
@@ -20,7 +22,12 @@ class Utilisateur(AbstractUser):
     nom_complet = models.CharField(max_length=150, blank=True)
     role = models.CharField(max_length=10, choices=ROLE_CHOICES)
     telephone_verifie = models.BooleanField(default=False)
-    photo = models.ImageField(upload_to="profils/", null=True, blank=True)
+    photo = models.ImageField(
+        upload_to=CheminAleatoire("profils/"),
+        validators=[valider_taille_image],
+        null=True,
+        blank=True,
+    )
     whatsapp = models.CharField(max_length=20, blank=True)
 
     USERNAME_FIELD = "telephone"

@@ -6,6 +6,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from core.fichiers import CheminAleatoire, valider_document, valider_taille_image
 from livreurs.models import Livreur
 from vendeurs.models import Vendeur
 
@@ -98,7 +99,10 @@ class Course(models.Model):
     )
     instructions = models.TextField(blank=True)
     photo_colis = models.ImageField(
-        upload_to="courses/colis/", null=True, blank=True
+        upload_to=CheminAleatoire("courses/colis/"),
+        validators=[valider_taille_image],
+        null=True,
+        blank=True,
     )
     prix_livraison = models.DecimalField(
         max_digits=10,
@@ -121,10 +125,14 @@ class Course(models.Model):
     )
     code_pin_hash = models.CharField(max_length=128, blank=True)
     code_pin_apercu = models.CharField(max_length=2, blank=True)
+    pin_echecs = models.PositiveSmallIntegerField(default=0)
     remise_confirmee_par_vendeur = models.BooleanField(default=False)
     remise_confirmee_le = models.DateTimeField(null=True, blank=True)
     preuve_livraison = models.ImageField(
-        upload_to="courses/preuves/", null=True, blank=True
+        upload_to=CheminAleatoire("courses/preuves/"),
+        validators=[valider_taille_image],
+        null=True,
+        blank=True,
     )
     motif_annulation = models.CharField(max_length=500, blank=True)
     motif_echec = models.CharField(max_length=500, blank=True)
@@ -292,7 +300,10 @@ class Signalement(models.Model):
     motif = models.CharField(max_length=30, choices=MOTIFS)
     description = models.TextField()
     preuve = models.FileField(
-        upload_to="courses/signalements/", null=True, blank=True
+        upload_to=CheminAleatoire("courses/signalements/"),
+        validators=[valider_document],
+        null=True,
+        blank=True,
     )
     statut = models.CharField(max_length=20, choices=STATUTS, default="ouvert")
     assigne_a = models.ForeignKey(

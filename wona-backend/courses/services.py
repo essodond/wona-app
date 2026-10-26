@@ -5,9 +5,12 @@ from rest_framework import serializers
 
 from core.models import ParametresPlateforme
 from core.utils import journaliser, notifier
+from livreurs.models import Livreur
 
 from .models import Course, HistoriqueStatut, Paiement
 
+
+PIN_MAX_ECHECS = 5
 
 TRANSITIONS_AUTORISEES = {
     "brouillon": {"en_attente", "annulee_vendeur", "litige"},
@@ -25,6 +28,20 @@ TRANSITIONS_AUTORISEES = {
     "en_livraison": {"livree", "echec", "litige"},
     "echec": {"en_livraison", "litige"},
 }
+
+
+def est_participant(course, user):
+    """Vendeur propriétaire, livreur assigné ou administrateur."""
+
+    return bool(
+        user.is_staff
+        or (user.role == "vendeur" and course.vendeur.utilisateur_id == user.id)
+        or (
+            user.role == "livreur"
+            and course.livreur_id
+            and course.livreur.utilisateur_id == user.id
+        )
+    )
 
 
 def creer_historique(course, utilisateur, ancien, nouveau, commentaire=""):
@@ -171,6 +188,9 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
 
     ancien = course.statut
     course.statut = nouveau_statut
+    if ancien == "litige":
+        # Réouverture par un administrateur : nouveau cycle de 5 essais PIN.
+        course.pin_echecs = 0
     if nouveau_statut == "en_attente" and not course.publiee_le:
         course.publiee_le = timezone.now()
     elif nouveau_statut == "colis_recupere":
@@ -181,6 +201,8 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
         course.motif_annulation = commentaire[:500]
     course.save()
     creer_historique(course, user, ancien, nouveau_statut, commentaire)
+    if nouveau_statut in Course.STATUTS_TERMINAUX:
+        liberer_livreur(course)
 
     if course.livreur_id:
         destinataires = {
@@ -205,8 +227,30 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
     return course
 
 
-@transaction.atomic
+def liberer_livreur(course):
+    """Rend le livreur disponible quand sa course sort des statuts actifs.
+
+    Appelé dans la transaction qui termine la course : le livreur ne peut plus
+    rester bloqué « en livraison » après une annulation ou un litige.
+    """
+
+    if course.livreur_id:
+        Livreur.objects.filter(
+            pk=course.livreur_id, statut_disponibilite="en_livraison"
+        ).update(statut_disponibilite="disponible")
+
+
 def confirmer_livraison_pin(course_id, request, pin, preuve=None):
+    # L'erreur est levée hors de la transaction pour que le compteur d'échecs
+    # (et l'éventuel passage en litige) soit bien enregistré.
+    erreur, course = _confirmer_livraison_pin(course_id, request, pin, preuve)
+    if erreur:
+        raise serializers.ValidationError(erreur)
+    return course
+
+
+@transaction.atomic
+def _confirmer_livraison_pin(course_id, request, pin, preuve=None):
     course = Course.objects.select_for_update(of=("self",)).select_related(
         "vendeur__utilisateur", "livreur__utilisateur"
     ).get(pk=course_id)
@@ -221,7 +265,18 @@ def confirmer_livraison_pin(course_id, request, pin, preuve=None):
             "La livraison doit être au statut « Livraison en cours »."
         )
     if not course.verifier_pin(pin):
-        raise serializers.ValidationError({"pin": "Code PIN incorrect."})
+        course.pin_echecs += 1
+        course.save(update_fields=["pin_echecs", "date_modification"])
+        restants = PIN_MAX_ECHECS - course.pin_echecs
+        if restants > 0:
+            return {"pin": f"Code PIN incorrect. Essais restants : {restants}."}, None
+        _bloquer_apres_echecs_pin(course, request)
+        return {
+            "pin": (
+                "Code PIN incorrect. Trop d'essais : la livraison est passée en "
+                "litige et Wona va vérifier la situation."
+            )
+        }, None
 
     ancien = course.statut
     course.statut = "livree"
@@ -231,8 +286,7 @@ def confirmer_livraison_pin(course_id, request, pin, preuve=None):
         course.preuve_livraison = preuve
     course.save()
     creer_historique(course, request.user, ancien, "livree", "PIN vérifié")
-    course.livreur.statut_disponibilite = "disponible"
-    course.livreur.save(update_fields=["statut_disponibilite"])
+    liberer_livreur(course)
     course.paiements.filter(type="livraison").update(
         statut="paye", paye_le=timezone.now()
     )
@@ -244,7 +298,37 @@ def confirmer_livraison_pin(course_id, request, pin, preuve=None):
         {"course_id": str(course.id), "statut": "livree"},
     )
     journaliser(request, "course.livree", course)
-    return course
+    return None, course
+
+
+def _bloquer_apres_echecs_pin(course, request):
+    ancien = course.statut
+    course.statut = "litige"
+    course.save(update_fields=["statut", "date_modification"])
+    creer_historique(
+        course,
+        request.user,
+        ancien,
+        "litige",
+        f"{PIN_MAX_ECHECS} codes PIN incorrects",
+    )
+    liberer_livreur(course)
+    notifier(
+        course.vendeur.utilisateur,
+        "Livraison bloquée",
+        (
+            f"Trop de codes PIN incorrects pour {course.reference}. "
+            "La livraison est passée en litige."
+        ),
+        "course",
+        {"course_id": str(course.id), "statut": "litige"},
+    )
+    journaliser(
+        request,
+        "course.pin_bloque",
+        course,
+        {"echecs": course.pin_echecs},
+    )
 
 
 def recalculer_note(utilisateur):
