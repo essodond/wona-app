@@ -3,7 +3,6 @@ import {
   Alert,
   Linking,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -23,6 +22,7 @@ import { colors, radii, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import WonaMap from '../../components/WonaMap';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LivreurCourseActive'>;
 
@@ -181,7 +181,7 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
         rightIcon="refresh"
         onRightPress={() => load().catch(() => {})}
       />
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <WonaMap points={points} style={styles.map} showRoute={false} />
         <Button label="Démarrer l’itinéraire" icon="navigation" variant="secondary" onPress={openNavigation} />
         <View style={styles.statusCard}>
@@ -264,7 +264,7 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
               keyboardType="number-pad"
               maxLength={4}
               placeholder="••••"
-              placeholderTextColor={colors.outline}
+              placeholderTextColor={colors.textTertiary}
               secureTextEntry
             />
             <Button
@@ -285,7 +285,7 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
               value={incident}
               onChangeText={setIncident}
               placeholder="Expliquez l’échec ou le problème"
-              placeholderTextColor={colors.outline}
+              placeholderTextColor={colors.textTertiary}
               multiline
             />
             <Button
@@ -314,7 +314,7 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
               value={incident}
               onChangeText={setIncident}
               placeholder="Motif obligatoire"
-              placeholderTextColor={colors.outline}
+              placeholderTextColor={colors.textTertiary}
             />
             <Button
               label="Annuler la course"
@@ -334,7 +334,7 @@ export default function LivreurCourseActiveScreen({ navigation, route }: Props) 
             />
           </View>
         ) : null}
-      </ScrollView>
+      </KeyboardScroll>
     </View>
   );
 }

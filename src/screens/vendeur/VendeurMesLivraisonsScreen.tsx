@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../../navigation/types';
 import { useDeliveries } from '../../context/DeliveryContext';
 import { TERMINAL_STATUSES, dateTime, money } from '../../utils/format';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, TAB_BAR_SPACE } from '../../theme';
 import Button from '../../components/Button';
 
 export default function VendeurMesLivraisonsScreen() {
@@ -44,7 +44,7 @@ export default function VendeurMesLivraisonsScreen() {
       </View>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refreshMine} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { refreshMine().catch(() => {}); }} />}
       >
         <Button
           label="Publier un nouveau colis"
@@ -56,7 +56,7 @@ export default function VendeurMesLivraisonsScreen() {
           <ActivityIndicator color={colors.primary} />
         ) : !current.length ? (
           <View style={styles.empty}>
-            <MaterialCommunityIcons name="package-variant" size={46} color={colors.outline} />
+            <MaterialCommunityIcons name="package-variant" size={46} color={colors.textTertiary} />
             <Text style={styles.emptyTitle}>Aucune course en cours</Text>
           </View>
         ) : (
@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   },
   brand: { fontSize: 13, fontWeight: '700', color: colors.primary },
   title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
-  content: { padding: spacing.container, gap: spacing.sm, paddingBottom: 42 },
+  content: { padding: spacing.container, gap: spacing.sm, paddingBottom: TAB_BAR_SPACE },
   card: {
     backgroundColor: colors.surfaceLow,
     borderRadius: radii.lg,

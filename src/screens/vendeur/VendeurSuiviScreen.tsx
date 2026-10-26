@@ -3,7 +3,6 @@ import {
   Alert,
   Linking,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -17,10 +16,11 @@ import type { Delivery } from '../../types/api';
 import { deliveryApi } from '../../services/api';
 import { deliveryPinStorage } from '../../services/storage';
 import { STATUS_PROGRESS, TERMINAL_STATUSES, dateTime, money } from '../../utils/format';
-import { colors, radii, spacing } from '../../theme';
+import { colors, fonts, radii, shadow, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import WonaMap from '../../components/WonaMap';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VendeurSuivi'>;
 
@@ -147,7 +147,7 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
         rightIcon="refresh"
         onRightPress={() => load().catch(() => {})}
       />
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <WonaMap points={points} style={styles.map} />
         <View style={styles.statusCard}>
           <View style={styles.statusTop}>
@@ -158,14 +158,14 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
             <View style={[styles.progress, { width: `${STATUS_PROGRESS[delivery.statut] * 100}%` }]} />
           </View>
           <Text style={styles.routeText}>{delivery.adresse_depart}</Text>
-          <MaterialCommunityIcons name="dots-vertical" size={18} color={colors.outline} />
+          <MaterialCommunityIcons name="dots-vertical" size={18} color={colors.textTertiary} />
           <Text style={styles.routeText}>{delivery.adresse_arrivee}</Text>
         </View>
 
         {driver ? (
           <View style={styles.driverCard}>
             <View style={styles.avatar}>
-              <MaterialCommunityIcons name="account" size={28} color={colors.primary} />
+              <MaterialCommunityIcons name="account" size={28} color={colors.white} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.driverName}>{driver.nom || 'Livreur Wona'}</Text>
@@ -177,10 +177,10 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
               style={styles.iconButton}
               onPress={() => navigation.navigate('CourseMessages', { courseId: delivery.id })}
             >
-              <MaterialCommunityIcons name="chat-outline" size={20} color={colors.primary} />
+              <MaterialCommunityIcons name="chat-outline" size={20} color={colors.ink} />
             </Pressable>
             <Pressable
-              style={[styles.iconButton, { backgroundColor: colors.primary }]}
+              style={[styles.iconButton, { backgroundColor: colors.primaryDeep }]}
               onPress={() => Linking.openURL(`tel:${driver.telephone}`).catch(() => {})}
             >
               <MaterialCommunityIcons name="phone" size={20} color={colors.white} />
@@ -188,7 +188,7 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
           </View>
         ) : (
           <View style={styles.waiting}>
-            <MaterialCommunityIcons name="radar" size={24} color={colors.primary} />
+            <MaterialCommunityIcons name="radar" size={24} color={colors.primaryDeep} />
             <Text style={styles.waitingText}>La demande est visible par les livreurs validés.</Text>
           </View>
         )}
@@ -227,7 +227,7 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
                   onPress={regeneratePin}
                   accessibilityLabel="Générer un nouveau PIN"
                 >
-                  <MaterialCommunityIcons name="refresh" size={22} color={colors.primary} />
+                  <MaterialCommunityIcons name="refresh" size={22} color={colors.white} />
                 </Pressable>
               </View>
             </View>
@@ -235,7 +235,7 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
               <MaterialCommunityIcons
                 name="shield-check-outline"
                 size={18}
-                color={colors.primaryDark}
+                color={colors.primaryLight}
               />
               <Text style={styles.pinHelp}>
                 Envoyez ce code au destinataire par WhatsApp, SMS ou tout autre réseau. Il
@@ -282,7 +282,7 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
               value={motif}
               onChangeText={setMotif}
               placeholder="Motif obligatoire"
-              placeholderTextColor={colors.outline}
+              placeholderTextColor={colors.textTertiary}
             />
             <Button
               label="Annuler la course"
@@ -330,53 +330,57 @@ export default function VendeurSuiviScreen({ navigation, route }: Props) {
             }
           />
         ) : null}
-      </ScrollView>
+      </KeyboardScroll>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.container, paddingBottom: 48, gap: spacing.md },
-  loading: { textAlign: 'center', marginTop: 60, color: colors.textSecondary },
-  map: { height: 230, borderRadius: radii.lg, overflow: 'hidden' },
+  container: { flex: 1, backgroundColor: colors.canvas },
+  content: { padding: spacing.md, paddingBottom: 48, gap: 14 },
+  loading: { textAlign: 'center', marginTop: 60, fontFamily: fonts.regular, color: colors.textSecondary },
+  map: { height: 250, borderRadius: radii.xl, overflow: 'hidden' },
   statusCard: {
-    backgroundColor: colors.surfaceLow,
-    borderRadius: radii.lg,
+    backgroundColor: colors.white,
+    borderRadius: radii.xl - 4,
     padding: spacing.md,
-    gap: spacing.xs,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#F3E8DF',
+    ...shadow.soft,
   },
-  statusTop: { flexDirection: 'row', justifyContent: 'space-between' },
-  statusLabel: { color: colors.primary, fontWeight: '700', fontSize: 14 },
-  statusDate: { color: colors.textSecondary, fontSize: 10 },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
-  progress: { height: 8, backgroundColor: colors.primary },
-  routeText: { fontSize: 12, color: colors.textPrimary },
+  statusTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statusLabel: { fontFamily: fonts.extrabold, fontSize: 18, letterSpacing: -0.3, color: colors.primaryText },
+  statusDate: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSecondary },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: '#EFE6DE', overflow: 'hidden' },
+  progress: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
+  routeText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
   driverCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 10,
     backgroundColor: colors.white,
-    borderRadius: radii.lg,
+    borderRadius: radii.xl - 4,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: colors.outlineLight,
+    borderColor: '#F3E8DF',
+    ...shadow.soft,
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.surface,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  driverName: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
-  driverMeta: { fontSize: 11, color: colors.textSecondary },
+  driverName: { fontFamily: fonts.bold, fontSize: 17, color: colors.ink },
+  driverMeta: { fontFamily: fonts.regular, fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   iconButton: {
-    width: 42,
-    height: 42,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.surfaceHigh,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -385,82 +389,87 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radii.lg,
+    borderRadius: radii.xl - 4,
     backgroundColor: colors.surface,
   },
-  waitingText: { flex: 1, fontSize: 12, color: colors.primaryDark },
+  waitingText: { flex: 1, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.primaryText },
   moneyCard: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    backgroundColor: colors.tertiaryBg,
-    borderRadius: radii.lg,
+    backgroundColor: colors.white,
+    borderRadius: radii.xl - 4,
     padding: spacing.md,
-  },
-  moneyDivider: { height: 36, width: 1, backgroundColor: 'rgba(0,100,148,.2)' },
-  moneyLabel: { fontSize: 10, color: colors.textSecondary },
-  moneyValue: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  pinCard: {
-    backgroundColor: colors.surfaceLow,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
     borderWidth: 1,
-    borderColor: 'rgba(232,121,30,0.22)',
+    borderColor: '#F3E8DF',
+  },
+  moneyDivider: { height: 36, width: 1, backgroundColor: colors.outline },
+  moneyLabel: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSecondary },
+  moneyValue: { fontFamily: fonts.extrabold, fontSize: 17, color: colors.ink, marginTop: 2 },
+  pinCard: {
+    backgroundColor: colors.ink,
+    borderRadius: radii.xl - 4,
+    padding: 18,
+    gap: 14,
+    ...shadow.float,
   },
   pinHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  pinLabel: { fontSize: 10, fontWeight: '800', color: colors.primaryDark, letterSpacing: 0.5 },
-  pinValue: { fontSize: 30, fontWeight: '800', letterSpacing: 7, color: colors.primary },
+  pinLabel: { fontFamily: fonts.semibold, fontSize: 13, color: colors.primaryLight },
+  pinValue: { fontFamily: fonts.extrabold, fontSize: 32, letterSpacing: 8, color: colors.white, marginTop: 2 },
   pinActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   pinAction: {
-    minHeight: 43,
+    minHeight: 44,
     borderRadius: radii.full,
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.primaryDeep,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
   pinActionDisabled: { opacity: 0.4 },
-  pinActionText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  pinActionText: { fontFamily: fonts.bold, color: colors.white, fontSize: 13 },
   pinRegenerate: {
-    width: 43,
-    height: 43,
+    width: 44,
+    height: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1,
-    borderColor: colors.outlineLight,
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   pinNotice: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.xs,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: radii.md,
     padding: spacing.sm,
   },
-  pinHelp: { flex: 1, fontSize: 10, lineHeight: 15, color: colors.textSecondary },
+  pinHelp: { flex: 1, fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: '#D9CCC2' },
   missingPin: {
     alignSelf: 'flex-start',
     paddingVertical: 5,
   },
-  missingPinText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
+  missingPinText: { fontFamily: fonts.bold, color: colors.primaryLight, fontSize: 13 },
   dangerCard: {
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.errorBg,
-    borderRadius: radii.lg,
+    borderRadius: radii.xl - 4,
     padding: spacing.md,
     gap: spacing.sm,
   },
-  dangerTitle: { fontSize: 13, fontWeight: '700', color: colors.error },
+  dangerTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.error },
   reasonInput: {
-    height: 48,
+    height: 50,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.outlineLight,
+    borderColor: colors.outline,
+    backgroundColor: colors.surfaceLow,
     paddingHorizontal: spacing.md,
-    color: colors.textPrimary,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    color: colors.ink,
   },
 });

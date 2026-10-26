@@ -2,14 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -17,6 +16,7 @@ import { colors, radii, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import { useAuth } from '../../context/AuthContext';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'OTP'>;
 
@@ -27,7 +27,7 @@ export default function OTPScreen({ navigation, route }: Props) {
   const [seconds, setSeconds] = useState(59);
   const [loading, setLoading] = useState(false);
   const [developmentCode, setDevelopmentCode] = useState(route.params.developmentCode);
-  const inputs = useRef<Array<TextInput | null>>([]);
+  const inputs = useRef<Array<TextInputInstance | null>>([]);
 
   useEffect(() => {
     if (!seconds) return;
@@ -69,12 +69,9 @@ export default function OTPScreen({ navigation, route }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.container}>
       <TopBar showBack onBack={() => navigation.goBack()} showBrand />
-      <View style={styles.content}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <View style={styles.icon}>
           <MaterialCommunityIcons name="message-lock-outline" size={44} color={colors.primary} />
         </View>
@@ -120,14 +117,14 @@ export default function OTPScreen({ navigation, route }: Props) {
           loading={loading}
           style={{ marginTop: spacing.xl }}
         />
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardScroll>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1, padding: spacing.container, alignItems: 'center', paddingTop: 52 },
+  content: { flexGrow: 1, padding: spacing.container, alignItems: 'center', paddingTop: 52 },
   icon: {
     width: 96,
     height: 96,

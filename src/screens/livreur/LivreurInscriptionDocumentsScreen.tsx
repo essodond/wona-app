@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +17,7 @@ import { colors, radii, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import { useAuth } from '../../context/AuthContext';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LivreurInscriptionDocuments'>;
 type DocumentType = DriverDocument['type'];
@@ -143,7 +143,7 @@ export default function LivreurInscriptionDocumentsScreen({ navigation }: Props)
         rightIcon="logout"
         onRightPress={() => logout().catch(() => {})}
       />
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <View style={styles.banner}>
           <MaterialCommunityIcons name="shield-check-outline" size={24} color={colors.tertiary} />
           <Text style={styles.bannerText}>
@@ -228,7 +228,7 @@ export default function LivreurInscriptionDocumentsScreen({ navigation }: Props)
         })}
         <Text style={styles.help}>Formats JPG, PNG ou PDF · 5 Mo maximum par fichier.</Text>
         <Button label="Soumettre mon dossier" icon="shield-check-outline" onPress={complete} />
-      </ScrollView>
+      </KeyboardScroll>
     </View>
   );
 }
@@ -238,7 +238,7 @@ function Field(props: React.ComponentProps<typeof TextInput> & { label: string }
   return (
     <View>
       <Text style={styles.label}>{label}</Text>
-      <TextInput style={styles.input} placeholderTextColor={colors.outline} {...inputProps} />
+      <TextInput style={styles.input} placeholderTextColor={colors.textTertiary} {...inputProps} />
     </View>
   );
 }

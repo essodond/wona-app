@@ -8,7 +8,8 @@ import {
   GestureResponderEvent,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, radii, shadow, spacing } from '../theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, fonts, gradients, radii, shadow, spacing } from '../theme';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -36,58 +37,54 @@ export default function Button({
   style,
 }: Props) {
   const isPrimary = variant === 'primary';
-  const isSecondary = variant === 'secondary';
-  const isGhost = variant === 'ghost';
-  const isDanger = variant === 'danger';
+  const contentColor = isPrimary
+    ? colors.white
+    : variant === 'danger'
+      ? colors.error
+      : variant === 'ghost'
+        ? colors.primaryText
+        : colors.ink;
+
+  const iconNode = (side: 'left' | 'right') =>
+    icon && iconPosition === side ? (
+      <MaterialCommunityIcons
+        name={icon}
+        size={20}
+        color={contentColor}
+        style={side === 'left' ? { marginRight: spacing.xs } : { marginLeft: spacing.xs }}
+      />
+    ) : null;
 
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       style={({ pressed }) => [
         styles.base,
         fullWidth && { width: '100%' },
-        isPrimary && styles.primary,
-        isSecondary && styles.secondary,
-        isGhost && styles.ghost,
-        isDanger && styles.danger,
+        variant === 'secondary' && styles.secondary,
+        variant === 'ghost' && styles.ghost,
+        variant === 'danger' && styles.danger,
         isPrimary && shadow.button,
-        pressed && { transform: [{ scale: 0.98 }], opacity: 0.95 },
+        pressed && { transform: [{ scale: 0.97 }] },
         (disabled || loading) && { opacity: 0.5 },
         style,
       ]}
     >
+      {isPrimary ? (
+        <LinearGradient colors={gradients.primary} style={styles.fill}>
+          <View style={styles.highlight} />
+        </LinearGradient>
+      ) : null}
       {loading ? (
-        <ActivityIndicator color={isPrimary ? colors.white : colors.primary} />
+        <ActivityIndicator color={contentColor} />
       ) : (
         <View style={styles.row}>
-          {icon && iconPosition === 'left' && (
-            <MaterialCommunityIcons
-              name={icon}
-              size={20}
-              color={isPrimary ? colors.white : isDanger ? colors.error : colors.primary}
-              style={{ marginRight: spacing.xs }}
-            />
-          )}
-          <Text
-            style={[
-              styles.label,
-              isPrimary && { color: colors.white },
-              isSecondary && { color: colors.primary },
-              isGhost && { color: colors.primary },
-              isDanger && { color: colors.error },
-            ]}
-          >
-            {label}
-          </Text>
-          {icon && iconPosition === 'right' && (
-            <MaterialCommunityIcons
-              name={icon}
-              size={20}
-              color={isPrimary ? colors.white : isDanger ? colors.error : colors.primary}
-              style={{ marginLeft: spacing.xs }}
-            />
-          )}
+          {iconNode('left')}
+          <Text style={[styles.label, { color: contentColor }]}>{label}</Text>
+          {iconNode('right')}
         </View>
       )}
     </Pressable>
@@ -96,35 +93,42 @@ export default function Button({
 
 const styles = StyleSheet.create({
   base: {
-    height: 56,
-    borderRadius: radii.lg,
+    height: 58,
+    borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
+  },
+  fill: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radii.full,
+    overflow: 'hidden',
+  },
+  highlight: {
+    position: 'absolute',
+    top: 1,
+    left: 24,
+    right: 24,
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.45)',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primary: {
-    backgroundColor: colors.primary,
-  },
   secondary: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    backgroundColor: colors.surfaceHigh,
   },
   ghost: {
     backgroundColor: 'transparent',
   },
   danger: {
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.error,
+    backgroundColor: colors.errorBg,
   },
   label: {
+    fontFamily: fonts.bold,
     fontSize: 16,
-    fontWeight: '600',
+    letterSpacing: -0.2,
   },
 });

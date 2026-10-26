@@ -36,8 +36,8 @@ export default function LivreurTabs() {
               : LivreurProfilScreen
           }
           options={{
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name={tab.icon} color={color} size={size} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <Ionicons name={focused ? tab.icon : (`${tab.icon}-outline` as keyof typeof Ionicons.glyphMap)} color={color} size={size} />
             ),
             tabBarLabel: tab.label,
           }}

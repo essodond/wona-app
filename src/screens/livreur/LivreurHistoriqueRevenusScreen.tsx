@@ -15,7 +15,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import type { Delivery, DeliveryStatus } from '../../types/api';
 import { useDeliveries } from '../../context/DeliveryContext';
 import { TERMINAL_STATUSES, dateTime, money } from '../../utils/format';
-import { colors, radii, shadow, spacing } from '../../theme';
+import { colors, radii, shadow, spacing, TAB_BAR_SPACE } from '../../theme';
 
 const ACTIVE_STATUSES: DeliveryStatus[] = [
   'acceptee',
@@ -116,7 +116,7 @@ export default function LivreurHistoriqueRevenusScreen() {
             <MaterialCommunityIcons
               name="moped-outline"
               size={30}
-              color={colors.outline}
+              color={colors.textTertiary}
             />
             <View style={{ flex: 1 }}>
               <Text style={styles.noActiveTitle}>Aucune livraison en cours</Text>
@@ -158,7 +158,7 @@ export default function LivreurHistoriqueRevenusScreen() {
 
         {!history.length ? (
           <View style={styles.empty}>
-            <MaterialCommunityIcons name="history" size={44} color={colors.outline} />
+            <MaterialCommunityIcons name="history" size={44} color={colors.textTertiary} />
             <Text style={styles.emptyTitle}>Aucune ancienne livraison</Text>
             <Text style={styles.emptyText}>
               Les courses terminées, annulées ou signalées seront conservées ici.
@@ -233,7 +233,7 @@ function HistoryRow({
           <Text style={styles.date}>{dateTime(lastUpdate)}</Text>
         </View>
       </View>
-      <MaterialCommunityIcons name="chevron-right" size={22} color={colors.outline} />
+      <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textTertiary} />
     </Pressable>
   );
 }
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: { padding: spacing.container, gap: spacing.md, paddingBottom: 34 },
+  content: { padding: spacing.container, gap: spacing.md, paddingBottom: TAB_BAR_SPACE },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
   activeCard: {
     borderRadius: radii.xl,

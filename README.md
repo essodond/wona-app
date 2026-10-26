@@ -2,7 +2,7 @@
 
 Wona est une plateforme de livraison de proximité pour le Togo. Le dépôt contient trois applications reliées :
 
-- une application mobile Expo 54 pour les vendeurs et les livreurs ;
+- une application mobile Expo SDK 58 pour les vendeurs et les livreurs ;
 - une API Django 6 sécurisée ;
 - un portail web séparé réservé à l’administrateur.
 
@@ -10,7 +10,7 @@ Le MVP couvre l’inscription OTP, les profils, les documents livreur, la valida
 
 ## Prérequis
 
-- Node.js 20.19 ou plus récent (Node 22 ou 24 recommandé) ;
+- Node.js 22.13 ou plus récent (ou 24.3+) ;
 - Python 3.12 ou plus récent ;
 - PostgreSQL en production ; SQLite suffit pour une démonstration locale ;
 - Android Studio, un appareil Android, ou Xcode sur macOS.
@@ -51,14 +51,14 @@ npm ci
 npm start
 ```
 
-Le projet utilise Expo SDK 57. Utilisez un Expo Go compatible avec ce SDK ou un
+Le projet utilise Expo SDK 58. Utilisez un Expo Go compatible avec ce SDK ou un
 development build pour lancer l’application sur l’appareil physique.
 
 Valeur de `EXPO_PUBLIC_API_URL` :
 
 - émulateur Android : `http://10.0.2.2:8000/api` ;
 - simulateur iOS : `http://127.0.0.1:8000/api` ;
-- téléphone physique sur le même réseau Wi-Fi : `http://192.168.1.69:8000/api`.
+- téléphone physique sur le même réseau Wi-Fi : `http://192.168.1.66:8000/api`.
 
 Les notifications distantes nécessitent un development build ou une build EAS et un `EXPO_PUBLIC_EAS_PROJECT_ID`. Expo Go ne prend pas en charge toutes les fonctions de notifications distantes sur Android.
 

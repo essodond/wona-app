@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,8 +15,9 @@ import type { SellerProfile } from '../../types/api';
 import { sellerApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useDeliveries } from '../../context/DeliveryContext';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, TAB_BAR_SPACE } from '../../theme';
 import Button from '../../components/Button';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 export default function VendeurProfilScreen() {
   const insets = useSafeAreaInsets();
@@ -122,7 +122,7 @@ export default function VendeurProfilScreen() {
         <Text style={styles.brand}>WONA</Text>
         <Text style={styles.title}>Mon profil</Text>
       </View>
-      <ScrollView
+      <KeyboardScroll
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
       >
@@ -167,7 +167,7 @@ export default function VendeurProfilScreen() {
           <MaterialCommunityIcons name="logout" size={21} color={colors.error} />
           <Text style={styles.logoutText}>Déconnexion sécurisée</Text>
         </Pressable>
-      </ScrollView>
+      </KeyboardScroll>
     </View>
   );
 }
@@ -178,7 +178,7 @@ function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { l
       <Text style={styles.label}>{label}</Text>
       <TextInput
         style={[styles.input, props.multiline && { minHeight: 72, paddingTop: spacing.sm }]}
-        placeholderTextColor={colors.outline}
+        placeholderTextColor={colors.textTertiary}
         {...props}
       />
     </View>
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: spacing.container, paddingBottom: spacing.sm },
   brand: { fontSize: 13, fontWeight: '700', color: colors.primary },
   title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
-  content: { padding: spacing.container, gap: spacing.md, paddingBottom: 48 },
+  content: { padding: spacing.container, gap: spacing.md, paddingBottom: TAB_BAR_SPACE },
   identity: { alignItems: 'center' },
   logo: {
     width: 88,

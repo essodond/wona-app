@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../../navigation/types';
 import { useDeliveries } from '../../context/DeliveryContext';
 import { TERMINAL_STATUSES, dateTime, money } from '../../utils/format';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, TAB_BAR_SPACE } from '../../theme';
 
 export default function VendeurHistoriqueScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -30,11 +30,11 @@ export default function VendeurHistoriqueScreen() {
       </View>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refreshMine} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { refreshMine().catch(() => {}); }} />}
       >
         {!history.length ? (
           <View style={styles.empty}>
-            <MaterialCommunityIcons name="history" size={48} color={colors.outline} />
+            <MaterialCommunityIcons name="history" size={48} color={colors.textTertiary} />
             <Text style={styles.emptyTitle}>Aucune livraison terminée</Text>
           </View>
         ) : (
@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: spacing.container, paddingBottom: spacing.sm },
   brand: { fontSize: 13, fontWeight: '700', color: colors.primary },
   title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
-  content: { flexGrow: 1, padding: spacing.container, gap: spacing.sm },
+  content: { flexGrow: 1, padding: spacing.container, gap: spacing.sm, paddingBottom: TAB_BAR_SPACE },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

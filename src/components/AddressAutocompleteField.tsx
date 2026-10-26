@@ -148,7 +148,7 @@ export default function AddressAutocompleteField({
             blurTimer.current = setTimeout(() => setFocused(false), 200);
           }}
           style={styles.input}
-          placeholderTextColor={colors.outline}
+          placeholderTextColor={colors.textTertiary}
         />
         {loading ? (
           <ActivityIndicator style={styles.loader} size="small" color={colors.primary} />
@@ -182,7 +182,7 @@ export default function AddressAutocompleteField({
                   </Text>
                 ) : null}
               </View>
-              <MaterialCommunityIcons name="arrow-top-left" size={18} color={colors.outline} />
+              <MaterialCommunityIcons name="arrow-top-left" size={18} color={colors.textTertiary} />
             </Pressable>
           ))}
 

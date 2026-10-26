@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
-import { colors, radii, spacing } from '../theme';
+import { colors, radii, shadow, spacing } from '../theme';
 
 type Props = {
   children: React.ReactNode;
@@ -14,7 +14,7 @@ export default function Card({ children, style, variant = 'surface' }: Props) {
       style={[
         styles.base,
         variant === 'surface' && { backgroundColor: colors.surfaceLow },
-        variant === 'white' && { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.outlineLight },
+        variant === 'white' && [styles.white, shadow.soft],
         variant === 'outlined' && { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.outline },
         style,
       ]}
@@ -26,7 +26,12 @@ export default function Card({ children, style, variant = 'surface' }: Props) {
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radii.lg,
+    borderRadius: radii.lg + 2,
     padding: spacing.md,
+  },
+  white: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#F3E8DF',
   },
 });

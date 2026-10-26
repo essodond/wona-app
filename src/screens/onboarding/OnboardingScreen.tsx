@@ -10,6 +10,7 @@ import {
   NativeScrollEvent,
   Pressable,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../../navigation/types';
@@ -24,7 +25,7 @@ const { width } = Dimensions.get('window');
 
 export default function OnboardingScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [index, setIndex] = useState(0);
 
   const goToChoixProfil = () => navigation.replace('ChoixProfil');

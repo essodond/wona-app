@@ -7,6 +7,7 @@ import { deliveryApi } from '../../services/api';
 import { colors, radii, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VendeurConfirmationNotation'>;
 
@@ -31,7 +32,7 @@ export default function VendeurConfirmationNotationScreen({ navigation, route }:
   return (
     <View style={styles.container}>
       <TopBar title="Noter le livreur" onBack={() => navigation.goBack()} />
-      <View style={styles.content}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <View style={styles.icon}>
           <MaterialCommunityIcons name="check-decagram" size={62} color={colors.success} />
         </View>
@@ -53,20 +54,20 @@ export default function VendeurConfirmationNotationScreen({ navigation, route }:
           value={comment}
           onChangeText={setComment}
           placeholder="Un commentaire facultatif…"
-          placeholderTextColor={colors.outline}
+          placeholderTextColor={colors.textTertiary}
           multiline
           maxLength={1000}
         />
         <Button label="Envoyer mon avis" onPress={submit} loading={loading} />
         <Button label="Plus tard" variant="ghost" onPress={() => navigation.popTo('VendeurTabs')} />
-      </View>
+      </KeyboardScroll>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1, alignItems: 'center', padding: spacing.container, paddingTop: 52, gap: spacing.md },
+  content: { flexGrow: 1, alignItems: 'center', padding: spacing.container, paddingTop: 52, gap: spacing.md },
   icon: {
     width: 112,
     height: 112,

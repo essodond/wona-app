@@ -1,214 +1,147 @@
 import React from 'react';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme';
+import GlassSurface from './GlassSurface';
+import { colors, fonts, gradients, shadow } from '../theme';
 
-export default function GlassTabBar({
-  state,
-  descriptors,
-  navigation,
-}: BottomTabBarProps) {
+const BAR_HEIGHT = 66;
+
+export default function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const narrow = state.routes.length <= 3;
 
   return (
     <View
+      pointerEvents="box-none"
       style={[
-        styles.safeArea,
-        { paddingBottom: Math.max(insets.bottom, 10) },
+        styles.wrapper,
+        { bottom: Math.max(insets.bottom, 14) + 4, paddingHorizontal: narrow ? 44 : 20 },
       ]}
     >
-      <View style={styles.track}>
-        <LinearGradient
-          colors={['rgba(255,244,235,0.98)', 'rgba(255,211,178,0.95)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.trackBackground}
-        >
-          <View style={styles.trackHighlight} />
-        </LinearGradient>
+      <View style={[styles.shadowBox, shadow.float]}>
+        <GlassSurface radius={BAR_HEIGHT / 2} style={styles.track}>
+          {state.routes.map((route, index) => {
+            const { options } = descriptors[route.key];
+            const focused = state.index === index;
+            const label =
+              typeof options.tabBarLabel === 'string'
+                ? options.tabBarLabel
+                : typeof options.title === 'string'
+                  ? options.title
+                  : route.name;
+            const color = focused ? colors.white : '#4A3A30';
 
-        {state.routes.map((route, index) => {
-          const descriptor = descriptors[route.key];
-          const options = descriptor.options;
-          const focused = state.index === index;
-          const label =
-            typeof options.tabBarLabel === 'string'
-              ? options.tabBarLabel
-              : typeof options.title === 'string'
-                ? options.title
-                : route.name;
-          const color = focused ? colors.white : '#713817';
+            const onPress = () => {
+              const event = navigation.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!focused && !event.defaultPrevented) {
+                navigation.navigate(route.name, route.params);
+              }
+            };
 
-          const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
+            const onLongPress = () => {
+              navigation.emit({ type: 'tabLongPress', target: route.key });
+            };
 
-            if (!focused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
-            }
-          };
-
-          const onLongPress = () => {
-            navigation.emit({
-              type: 'tabLongPress',
-              target: route.key,
-            });
-          };
-
-          return (
-            <Pressable
-              key={route.key}
-              accessibilityRole="button"
-              accessibilityState={focused ? { selected: true } : {}}
-              accessibilityLabel={options.tabBarAccessibilityLabel}
-              testID={options.tabBarButtonTestID}
-              onPress={onPress}
-              onLongPress={onLongPress}
-              style={({ pressed }) => [
-                styles.item,
-                focused && styles.activeItem,
-                pressed && styles.pressed,
-              ]}
-            >
-              {focused ? (
-                <View style={styles.activeSurface}>
-                  <BlurView
-                    intensity={78}
-                    tint="systemUltraThinMaterialLight"
-                    experimentalBlurMethod="dimezisBlurView"
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <LinearGradient
-                    colors={['rgba(255,153,76,0.96)', 'rgba(218,91,8,0.98)']}
-                    start={{ x: 0.1, y: 0 }}
-                    end={{ x: 0.9, y: 1 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <View style={styles.activeHighlight} />
-                  <View style={styles.activeGlow} />
-                </View>
-              ) : null}
-
-              {options.tabBarIcon?.({
-                focused,
-                color,
-                size: focused ? 24 : 22,
-              })}
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.label,
-                  { color },
-                  focused && styles.activeLabel,
+            return (
+              <Pressable
+                key={route.key}
+                accessibilityRole="tab"
+                accessibilityState={focused ? { selected: true } : {}}
+                accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
+                testID={options.tabBarButtonTestID}
+                onPress={onPress}
+                onLongPress={onLongPress}
+                style={({ pressed }) => [
+                  styles.item,
+                  focused && styles.itemActive,
+                  pressed && styles.pressed,
                 ]}
               >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                {focused ? (
+                  <LinearGradient
+                    colors={gradients.lens}
+                    start={{ x: 0.15, y: 0 }}
+                    end={{ x: 0.85, y: 1 }}
+                    style={styles.lens}
+                  >
+                    <View style={styles.lensHighlight} />
+                  </LinearGradient>
+                ) : null}
+                {options.tabBarIcon?.({ focused, color, size: 22 })}
+                <Text
+                  numberOfLines={1}
+                  style={[styles.label, { color }, focused && styles.labelActive]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </GlassSurface>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    paddingTop: 10,
-    paddingHorizontal: 16,
-    backgroundColor: colors.background,
+  wrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
+  shadowBox: {
+    borderRadius: BAR_HEIGHT / 2,
   },
   track: {
-    height: 66,
-    borderRadius: 34,
-    padding: 5,
+    height: BAR_HEIGHT,
+    padding: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.94)',
-    overflow: 'visible',
-    elevation: 15,
-    shadowColor: '#8A3D0D',
-    shadowOffset: { width: 0, height: 9 },
-    shadowOpacity: 0.24,
-    shadowRadius: 17,
-  },
-  trackBackground: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: 34,
-    overflow: 'hidden',
-  },
-  trackHighlight: {
-    position: 'absolute',
-    top: 2,
-    left: 26,
-    right: 26,
-    height: 1,
-    borderRadius: 1,
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    gap: 4,
   },
   item: {
     flex: 1,
-    height: 56,
-    borderRadius: 29,
+    height: 54,
+    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    zIndex: 1,
   },
-  activeItem: {
-    flex: 1.28,
-    height: 76,
-    borderRadius: 36,
-    transform: [{ translateY: -5 }],
-    zIndex: 3,
-    elevation: 18,
-    shadowColor: '#8D3C08',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.34,
-    shadowRadius: 13,
+  itemActive: {
+    flex: 1.3,
+    ...shadow.button,
   },
-  activeSurface: {
+  lens: {
     ...StyleSheet.absoluteFill,
-    borderRadius: 36,
+    borderRadius: 27,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.7)',
     overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.72)',
   },
-  activeHighlight: {
+  lensHighlight: {
     position: 'absolute',
-    top: 3,
-    left: 16,
-    right: 16,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.74)',
-  },
-  activeGlow: {
-    position: 'absolute',
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    top: -20,
-    left: -8,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    top: 1,
+    left: 14,
+    right: 14,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: 'rgba(255,255,255,0.75)',
   },
   label: {
-    fontSize: 9,
-    lineHeight: 12,
-    fontWeight: '700',
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    lineHeight: 14,
   },
-  activeLabel: {
-    fontSize: 10,
-    fontWeight: '800',
+  labelActive: {
+    fontFamily: fonts.bold,
   },
   pressed: {
-    transform: [{ scale: 0.96 }],
+    transform: [{ scale: 0.95 }],
   },
 });

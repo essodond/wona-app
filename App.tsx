@@ -11,6 +11,7 @@ import {
   BeVietnamPro_500Medium,
   BeVietnamPro_600SemiBold,
   BeVietnamPro_700Bold,
+  BeVietnamPro_800ExtraBold,
 } from '@expo-google-fonts/be-vietnam-pro';
 import RootNavigator from './src/navigation/RootNavigator';
 import { colors } from './src/theme';
@@ -31,6 +32,7 @@ export default function App() {
     BeVietnamPro_500Medium,
     BeVietnamPro_600SemiBold,
     BeVietnamPro_700Bold,
+    BeVietnamPro_800ExtraBold,
   });
 
   useEffect(() => {

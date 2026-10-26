@@ -9,6 +9,7 @@ import { money } from '../../utils/format';
 import { colors, radii, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LivreurResumeFinCourse'>;
 
@@ -37,7 +38,7 @@ export default function LivreurResumeFinCourseScreen({ navigation, route }: Prop
   return (
     <View style={styles.container}>
       <TopBar title="Course terminée" showBack={false} />
-      <View style={styles.content}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <View style={styles.icon}>
           <MaterialCommunityIcons name="check-bold" size={58} color={colors.success} />
         </View>
@@ -65,19 +66,19 @@ export default function LivreurResumeFinCourseScreen({ navigation, route }: Prop
           value={comment}
           onChangeText={setComment}
           placeholder="Commentaire facultatif"
-          placeholderTextColor={colors.outline}
+          placeholderTextColor={colors.textTertiary}
           multiline
         />
         <Button label="Envoyer et revenir à l’accueil" onPress={finish} loading={loading} />
         <Button label="Plus tard" variant="ghost" onPress={() => navigation.popTo('LivreurTabs')} />
-      </View>
+      </KeyboardScroll>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1, alignItems: 'center', padding: spacing.container, gap: spacing.md },
+  content: { flexGrow: 1, alignItems: 'center', padding: spacing.container, gap: spacing.md },
   icon: {
     width: 112,
     height: 112,

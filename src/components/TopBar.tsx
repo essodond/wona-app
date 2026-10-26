@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing } from '../theme';
+import GlassSurface from './GlassSurface';
+import { colors, fonts, spacing } from '../theme';
 
 type Props = {
   title?: string;
@@ -13,6 +14,30 @@ type Props = {
   onRightPress?: () => void;
   transparent?: boolean;
 };
+
+function GlassIconButton({
+  icon,
+  onPress,
+  label,
+}: {
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  onPress?: () => void;
+  label: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => pressed && { transform: [{ scale: 0.94 }] }}
+    >
+      <GlassSurface radius={22} interactive style={styles.iconButton}>
+        <MaterialCommunityIcons name={icon} size={22} color={colors.ink} />
+      </GlassSurface>
+    </Pressable>
+  );
+}
 
 export default function TopBar({
   title,
@@ -33,11 +58,7 @@ export default function TopBar({
       ]}
     >
       <View style={styles.side}>
-        {showBack && (
-          <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
-            <MaterialCommunityIcons name="arrow-left" size={26} color={colors.primary} />
-          </Pressable>
-        )}
+        {showBack && <GlassIconButton icon="chevron-left" onPress={onBack} label="Retour" />}
       </View>
       <View style={styles.center}>
         {title ? (
@@ -45,15 +66,11 @@ export default function TopBar({
             {title}
           </Text>
         ) : showBrand ? (
-          <Text style={styles.brand}>WONA</Text>
+          <Text style={styles.brand}>wona</Text>
         ) : null}
       </View>
       <View style={[styles.side, { alignItems: 'flex-end' }]}>
-        {rightIcon && (
-          <Pressable onPress={onRightPress} hitSlop={10}>
-            <MaterialCommunityIcons name={rightIcon} size={24} color={colors.primary} />
-          </Pressable>
-        )}
+        {rightIcon && <GlassIconButton icon={rightIcon} onPress={onRightPress} label="Action" />}
       </View>
     </View>
   );
@@ -64,13 +81,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.container,
+    paddingHorizontal: spacing.md,
     paddingBottom: spacing.sm,
     backgroundColor: colors.background,
   },
   side: { width: 60, justifyContent: 'center' },
-  backBtn: { alignSelf: 'flex-start' },
   center: { flex: 1, alignItems: 'center' },
-  title: { fontSize: 18, fontWeight: '600', color: colors.primary },
-  brand: { fontSize: 20, fontWeight: '700', color: colors.primary },
+  iconButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontFamily: fonts.bold, fontSize: 17, letterSpacing: -0.2, color: colors.ink },
+  brand: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: -0.8, color: colors.primaryDeep },
 });

@@ -42,7 +42,7 @@ export default function NotificationsScreen({ navigation }: Props) {
         >
           {!items.length ? (
             <View style={styles.empty}>
-              <MaterialCommunityIcons name="bell-sleep-outline" size={48} color={colors.outline} />
+              <MaterialCommunityIcons name="bell-sleep-outline" size={48} color={colors.textTertiary} />
               <Text style={styles.emptyTitle}>Aucune notification</Text>
               <Text style={styles.emptyText}>
                 Les changements de statut et messages apparaîtront ici.

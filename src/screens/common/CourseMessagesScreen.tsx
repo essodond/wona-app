@@ -55,10 +55,14 @@ export default function CourseMessagesScreen({ navigation, route }: Props) {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <TopBar title="Messagerie de course" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.messages}>
+      <ScrollView
+        contentContainerStyle={styles.messages}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      >
         {messages.map((message) => {
           const mine = message.auteur_role === user?.role;
           return (
@@ -81,7 +85,7 @@ export default function CourseMessagesScreen({ navigation, route }: Props) {
           onChangeText={setText}
           maxLength={500}
           placeholder="Votre message…"
-          placeholderTextColor={colors.outline}
+          placeholderTextColor={colors.textTertiary}
           multiline
         />
         <Pressable style={styles.send} onPress={send} disabled={sending || !text.trim()}>

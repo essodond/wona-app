@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { colors, radii, spacing } from '../theme';
+import { colors, fonts, radii, spacing } from '../theme';
 
 type Props = {
   label: string;
@@ -13,9 +13,9 @@ export default function Chip({ label, variant = 'default', small }: Props) {
     <View
       style={[
         styles.base,
-        small && { paddingVertical: 2, paddingHorizontal: spacing.xs },
-        variant === 'default' && { backgroundColor: colors.secondaryContainer },
-        variant === 'active' && { backgroundColor: colors.primary },
+        small && { paddingVertical: 3, paddingHorizontal: spacing.xs },
+        variant === 'default' && { backgroundColor: colors.primarySoft },
+        variant === 'active' && { backgroundColor: colors.ink },
         variant === 'success' && { backgroundColor: colors.successBg },
         variant === 'error' && { backgroundColor: colors.errorBg },
         variant === 'outline' && { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.outline },
@@ -24,6 +24,7 @@ export default function Chip({ label, variant = 'default', small }: Props) {
       <Text
         style={[
           styles.label,
+          variant === 'default' && { color: colors.primaryText },
           variant === 'active' && { color: colors.white },
           variant === 'success' && { color: colors.success },
           variant === 'error' && { color: colors.error },
@@ -39,12 +40,12 @@ const styles = StyleSheet.create({
   base: {
     paddingVertical: 6,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.full,
+    borderRadius: radii.sm,
     alignSelf: 'flex-start',
   },
   label: {
+    fontFamily: fonts.bold,
     fontSize: 12,
-    fontWeight: '700',
     color: colors.textPrimary,
   },
 });

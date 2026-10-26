@@ -3,7 +3,6 @@ import {
   Alert,
   Image,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -20,11 +19,12 @@ import { deliveryApi, type UploadAsset } from '../../services/api';
 import { isCoordinateInTogo, resolveAddressCoordinate } from '../../services/locationResolver';
 import type { RouteCoordinate } from '../../services/routing';
 import { deliveryPinStorage } from '../../services/storage';
-import { colors, radii, spacing } from '../../theme';
+import { colors, fonts, radii, shadow, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';
 import Button from '../../components/Button';
 import AddressAutocompleteField from '../../components/AddressAutocompleteField';
 import LocationPickerModal from '../../components/LocationPickerModal';
+import KeyboardScroll from '../../components/KeyboardScroll';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VendeurPublierColis'>;
 
@@ -242,7 +242,7 @@ export default function VendeurPublierColisScreen({ navigation }: Props) {
   return (
     <View style={styles.container}>
       <TopBar title="Publier un colis" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <Section title="Destinataire">
           <Field label="Nom complet *" value={form.destinataire_nom} onChangeText={(v) => update('destinataire_nom', v)} />
           <Field
@@ -323,7 +323,7 @@ export default function VendeurPublierColisScreen({ navigation }: Props) {
               <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} />
             ) : (
               <>
-                <MaterialCommunityIcons name="camera-plus-outline" size={26} color={colors.primary} />
+                <MaterialCommunityIcons name="camera-plus-outline" size={26} color={colors.primaryDeep} />
                 <Text style={styles.photoText}>Ajouter une photo du colis</Text>
               </>
             )}
@@ -362,7 +362,7 @@ export default function VendeurPublierColisScreen({ navigation }: Props) {
 
         <Button label="Publier maintenant" icon="send" onPress={() => submit(true)} loading={loading} />
         <Button label="Enregistrer en brouillon" variant="secondary" onPress={() => submit(false)} disabled={loading} />
-      </ScrollView>
+      </KeyboardScroll>
       <LocationPickerModal
         visible={pickerTarget !== null}
         title={pickerTarget === 'departure' ? 'Point de retrait' : 'Point de livraison'}
@@ -394,7 +394,7 @@ function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { l
       <Text style={styles.label}>{label}</Text>
       <TextInput
         style={[styles.input, props.multiline && styles.multiline]}
-        placeholderTextColor={colors.outline}
+        placeholderTextColor={colors.textTertiary}
         {...props}
       />
     </View>
@@ -426,51 +426,55 @@ function ChoiceRow({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.container, paddingBottom: 52, gap: spacing.md },
+  container: { flex: 1, backgroundColor: colors.canvas },
+  content: { padding: spacing.md, paddingBottom: 52, gap: 14 },
   section: {
-    backgroundColor: colors.surfaceLow,
-    borderRadius: radii.lg,
+    backgroundColor: colors.white,
+    borderRadius: radii.xl - 4,
     padding: spacing.md,
     gap: spacing.sm,
     borderWidth: 1,
-    borderColor: colors.outlineLight,
+    borderColor: '#F3E8DF',
+    ...shadow.soft,
   },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  label: { fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginBottom: 5 },
+  sectionTitle: { fontFamily: fonts.extrabold, fontSize: 18, letterSpacing: -0.3, color: colors.ink },
+  label: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
   input: {
-    minHeight: 50,
+    minHeight: 52,
     borderWidth: 1,
-    borderColor: colors.outlineLight,
-    borderRadius: radii.md,
+    borderColor: colors.outline,
+    borderRadius: radii.md + 2,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.white,
-    color: colors.textPrimary,
+    backgroundColor: colors.surfaceLow,
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    color: colors.ink,
   },
-  multiline: { minHeight: 74, paddingTop: spacing.sm, textAlignVertical: 'top' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  multiline: { minHeight: 80, paddingTop: spacing.sm, textAlignVertical: 'top' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
+    minHeight: 40,
+    justifyContent: 'center',
     borderRadius: radii.full,
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: colors.outlineLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  choiceActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  choiceText: { fontSize: 11, color: colors.textPrimary },
-  choiceTextActive: { color: colors.white, fontWeight: '700' },
-  photo: {
-    height: 120,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderStyle: 'dashed',
     borderColor: colors.outline,
-    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+  },
+  choiceActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  choiceText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
+  choiceTextActive: { color: colors.white, fontFamily: fonts.bold },
+  photo: {
+    height: 128,
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.primaryLight,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoText: { color: colors.primary, fontWeight: '700', fontSize: 12, marginTop: 5 },
-  hint: { fontSize: 11, color: colors.tertiary, lineHeight: 16 },
+  photoText: { fontFamily: fonts.bold, color: colors.primaryText, fontSize: 14, marginTop: 6 },
+  hint: { fontFamily: fonts.regular, fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
 });

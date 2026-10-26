@@ -9,7 +9,7 @@ import type { DriverProfile } from '../../types/api';
 import { driverApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useDeliveries } from '../../context/DeliveryContext';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, TAB_BAR_SPACE } from '../../theme';
 
 export default function LivreurProfilScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   brand: { fontSize: 18, fontWeight: '700', color: colors.primary },
-  content: { padding: spacing.container, gap: spacing.md, paddingBottom: 48 },
+  content: { padding: spacing.container, gap: spacing.md, paddingBottom: TAB_BAR_SPACE },
   profile: { alignItems: 'center' },
   avatar: {
     width: 96,
