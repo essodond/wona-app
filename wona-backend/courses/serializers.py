@@ -1,7 +1,11 @@
+import math
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from accounts.validators import normaliser_telephone
 from core.fichiers import valider_taille_image
+from core.models import ParametresPlateforme
 
 from .models import (
     Avis,
@@ -11,6 +15,21 @@ from .models import (
     Paiement,
     Signalement,
 )
+
+
+def estimer_distance_km(lat1, lng1, lat2, lng2):
+    """Distance routière estimée : vol d'oiseau majoré de 30 %."""
+
+    rayon_terre_km = 6371
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    delta_phi = math.radians(lat2 - lat1)
+    delta_lambda = math.radians(lng2 - lng1)
+    a = (
+        math.sin(delta_phi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
+    )
+    vol_oiseau = 2 * rayon_terre_km * math.asin(math.sqrt(a))
+    return Decimal(str(round(vol_oiseau * 1.3, 2)))
 
 
 STATUTS_ACTIFS = {
@@ -180,11 +199,13 @@ class CourseSerializer(serializers.ModelSerializer):
             "instructions",
             "photo_colis",
             "prix_livraison",
+            "commission_wona",
             "montant_a_recuperer",
             "methode_paiement",
             "urgence",
             "statut",
             "statut_label",
+            "paiement_confirme_le",
             "code_pin_apercu",
             "remise_confirmee_par_vendeur",
             "remise_confirmee_le",
@@ -209,6 +230,9 @@ class CourseSerializer(serializers.ModelSerializer):
             "reference",
             "vendeur",
             "livreur",
+            "distance_estimee_km",
+            "commission_wona",
+            "paiement_confirme_le",
             "statut",
             "code_pin_apercu",
             "remise_confirmee_par_vendeur",
@@ -229,6 +253,21 @@ class CourseSerializer(serializers.ModelSerializer):
 
     def validate_destinataire_telephone(self, value):
         return normaliser_telephone(value)
+
+    def validate_prix_livraison(self, value):
+        params = ParametresPlateforme.charger()
+        if not (params.prix_livraison_minimum <= value <= params.prix_livraison_maximum):
+            raise serializers.ValidationError(
+                f"Le prix doit être compris entre {params.prix_livraison_minimum} "
+                f"et {params.prix_livraison_maximum} FCFA."
+            )
+        return value
+
+    def validate_methode_paiement(self, value):
+        # L'opérateur réel est choisi au moment du paiement. Les anciennes
+        # versions de l'application envoient encore « especes » ou « tmoney » :
+        # elles sont ramenées au Mobile Money, seul moyen accepté (D-01).
+        return value if value in Course.METHODES_ACTIVES else "mixx"
 
     def get_livreur_detail(self, obj):
         """Fiche du livreur sans ses pièces d'identité.
@@ -306,6 +345,16 @@ class CourseSerializer(serializers.ModelSerializer):
         return data
 
     def validate(self, attrs):
+        # La distance n'est plus fournie par le client : elle est estimée ici
+        # à partir des coordonnées, quand elles sont connues.
+        coordonnees = [
+            attrs.get("depart_latitude"),
+            attrs.get("depart_longitude"),
+            attrs.get("arrivee_latitude"),
+            attrs.get("arrivee_longitude"),
+        ]
+        if all(valeur is not None for valeur in coordonnees):
+            attrs["distance_estimee_km"] = estimer_distance_km(*coordonnees)
         if not attrs.get("zone_depart") and attrs.get("adresse_depart"):
             attrs["zone_depart"] = attrs["adresse_depart"][:120]
         if not attrs.get("zone_arrivee") and attrs.get("adresse_arrivee"):
@@ -415,7 +464,8 @@ class TransitionStatutSerializer(serializers.Serializer):
 
 class ConfirmationPinSerializer(serializers.Serializer):
     pin = serializers.RegexField(r"^\d{4}$")
-    preuve = serializers.ImageField(required=False, validators=[valider_taille_image])
+    # Photo obligatoire (décision D-04).
+    preuve = serializers.ImageField(validators=[valider_taille_image])
 
 
 class AnnulationSerializer(serializers.Serializer):

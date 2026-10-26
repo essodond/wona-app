@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import Utilisateur
+from core.outils_tests import photo_png
 
 from .models import Course, Signalement
 from .services import creer_paiements
@@ -74,7 +75,7 @@ class SecuriteCoursesTests(APITestCase):
         self.client.force_authenticate(self.livreur_user)
         return self.client.post(
             f"/api/courses/{course.id}/confirmer_livraison/",
-            {"pin": pin},
+            {"pin": pin, "preuve": photo_png()},
             format="multipart",
         )
 

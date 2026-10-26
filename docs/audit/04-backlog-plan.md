@@ -1,6 +1,6 @@
 # WONA — Backlog priorisé et plan d'exécution (26/10/2026)
 
-Statut : **lot 1 terminé le 26/10/2026** (45 tests OK, non commité ; voir `05-rapport-lot1-securite.md`). Lots 2 à 6 : à faire.
+Statut : **lot 1 terminé et commité** (`05-rapport-lot1-securite.md`). **Lot 2 terminé le 26/10/2026** (82 tests OK, non commité ; `07-rapport-lot2-paiements.md`) — ne pas déployer avant le lot 5 (mobile). Lots 3 à 6 : à faire.
 
 Les identifiants entre parenthèses renvoient au rapport d'audit (S = sécurité, F = fonctionnel, O = opérations) et au registre des décisions (D-xx).
 
@@ -20,7 +20,7 @@ Aucune décision métier requise. Agent : backend-developer. Contrôles : QA et 
 | L1.9 | Ne plus exposer les documents du livreur ni sa position hors course active (M4) | Test sur le sérialiseur |
 | L1.10 | Corrections mineures : énumération des rôles, transition vendeur vers `acceptee`, jeton push, 404 au lieu de 500, `prix_min` invalide | Tests unitaires |
 
-## Lot 2 — P0 Intégrité métier
+## Lot 2 — P0 Intégrité métier ✅ terminé (voir plan 06 et rapport 07)
 Dépend de D-02, D-03, D-04 et D-06 (partiellement). Agents : backend-developer, puis mobile-developer.
 
 | ID | Tâche | Test d'acceptation |

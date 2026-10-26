@@ -51,12 +51,22 @@ class AdministrationSecuriseeTests(APITestCase):
                 ),
             )
 
-        valide = self.client.post(url, {}, format="json")
+        sans_mobile_money = self.client.post(url, {}, format="json")
+        self.assertEqual(sans_mobile_money.status_code, status.HTTP_400_BAD_REQUEST)
+
+        livreur = self.livreur_user.livreur
+        livreur.operateur_mobile_money = "mixx"
+        livreur.numero_mobile_money = "+22890800000"
+        livreur.save()
+        valide = self.client.post(
+            url, {"numero_mobile_money": "90800000"}, format="json"
+        )
         self.assertEqual(valide.status_code, status.HTTP_200_OK)
         self.livreur_user.livreur.refresh_from_db()
         self.assertEqual(
             self.livreur_user.livreur.statut_verification, "valide"
         )
+        self.assertTrue(self.livreur_user.livreur.mobile_money_verifie)
 
     def test_rapprochement_paiement_est_journalise_via_api_admin(self):
         course = Course.objects.create(
@@ -73,7 +83,7 @@ class AdministrationSecuriseeTests(APITestCase):
         )
         paiement = Paiement.objects.create(
             course=course,
-            type="livraison",
+            type="encaissement",
             montant=1500,
             statut="non_paye",
         )

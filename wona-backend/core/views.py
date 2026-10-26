@@ -1,3 +1,6 @@
+from datetime import timedelta
+
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -7,8 +10,17 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import Utilisateur
-from courses.models import Course, Paiement, Signalement
+from accounts.validators import normaliser_telephone
+from courses.models import Course, HistoriqueStatut, Paiement, Signalement
 from livreurs.models import Document, Livreur
+from paiements.models import EcritureComptable, TransactionPaiement
+from paiements.prestataires.simule import PrestataireSimule
+from paiements.serializers import AdminTransactionPaiementSerializer
+from paiements.services import (
+    declencher_remboursement,
+    declencher_versement,
+    synchroniser_transaction,
+)
 
 from .models import JournalAudit, ParametresPlateforme, Zone
 from .serializers import (
@@ -172,7 +184,63 @@ class AdminLivreurViewSet(viewsets.ReadOnlyModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not livreur.numero_mobile_money:
+            return Response(
+                {
+                    "numero_mobile_money": [
+                        "Le livreur doit renseigner son compte Mobile Money : "
+                        "il y reçoit le paiement de ses courses."
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Le numéro n'est vérifié que si l'admin confirme celui qu'il a vu :
+        # un changement de dernière minute par le livreur ne passe pas.
+        if self._numero_confirme(request, livreur):
+            self._marquer_mobile_money_verifie(livreur)
         return self._changer_statut(request, livreur, "valide")
+
+    @staticmethod
+    def _numero_confirme(request, livreur):
+        numero = str(request.data.get("numero_mobile_money", "")).strip()
+        try:
+            return bool(numero) and normaliser_telephone(numero) == livreur.numero_mobile_money
+        except DjangoValidationError:
+            return False
+
+    def _marquer_mobile_money_verifie(self, livreur):
+        livreur.mobile_money_verifie = True
+        livreur.mobile_money_verifie_le = timezone.now()
+        livreur.save(update_fields=["mobile_money_verifie", "mobile_money_verifie_le"])
+
+    @action(detail=True, methods=["post"])
+    def valider_mobile_money(self, request, pk=None):
+        livreur = self.get_object()
+        if not livreur.numero_mobile_money:
+            return Response(
+                {"numero_mobile_money": ["Aucun compte Mobile Money renseigné."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not self._numero_confirme(request, livreur):
+            return Response(
+                {
+                    "numero_mobile_money": [
+                        "Le numéro confirmé ne correspond pas au compte enregistré."
+                    ]
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        self._marquer_mobile_money_verifie(livreur)
+        journaliser(
+            request,
+            "livreur.mobile_money_verifie",
+            livreur,
+            {
+                "operateur": livreur.operateur_mobile_money,
+                "numero": livreur.numero_mobile_money,
+            },
+        )
+        return Response(self.get_serializer(livreur).data)
 
     @action(detail=True, methods=["post"])
     def refuser(self, request, pk=None):
@@ -249,6 +317,178 @@ class AdminCourseViewSet(viewsets.ReadOnlyModelViewSet):
         return queryset
 
 
+    @action(detail=True, methods=["post"])
+    def resoudre_litige(self, request, pk=None):
+        """Issue d'un litige : versement au livreur ou remboursement."""
+
+        course = self.get_object()
+        decision = request.data.get("decision")
+        motif = str(request.data.get("motif", "")).strip()[:500]
+        if course.statut != "litige":
+            return Response(
+                {"statut": ["La course n'est pas en litige."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if decision not in {"verser_livreur", "rembourser_vendeur"} or len(motif) < 3:
+            return Response(
+                {
+                    "decision": [
+                        "Indiquez « verser_livreur » ou « rembourser_vendeur » "
+                        "et un motif."
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not course.paiement_confirme_le:
+            return Response(
+                {"paiement": ["Aucun paiement confirmé pour cette course."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        operation = (
+            declencher_versement
+            if decision == "verser_livreur"
+            else declencher_remboursement
+        )
+        transaction_paiement = operation(course.id, autoriser_litige=True)
+        if transaction_paiement is None:
+            return Response(
+                {"paiement": ["Les fonds de cette course ont déjà été reversés."]},
+                status=status.HTTP_409_CONFLICT,
+            )
+        HistoriqueStatut.objects.create(
+            course=course,
+            utilisateur=request.user,
+            ancien_statut="litige",
+            nouveau_statut="litige",
+            commentaire=f"Litige tranché ({decision}) : {motif}",
+        )
+        journaliser(
+            request,
+            "course.litige_resolu",
+            course,
+            {"decision": decision, "motif": motif},
+        )
+        return Response(AdminTransactionPaiementSerializer(transaction_paiement).data)
+
+
+class AdminTransactionPaiementViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [IsAdminUser]
+    serializer_class = AdminTransactionPaiementSerializer
+
+    def get_queryset(self):
+        queryset = TransactionPaiement.objects.select_related("course")
+        for champ in ("statut", "type", "course"):
+            valeur = self.request.query_params.get(champ)
+            if valeur:
+                queryset = queryset.filter(**{champ: valeur})
+        return queryset
+
+    @action(detail=True, methods=["post"])
+    def simuler(self, request, pk=None):
+        """Pilote sans argent réel : l'admin joue la décision du prestataire."""
+
+        transaction_paiement = self.get_object()
+        decision = request.data.get("statut")
+        if transaction_paiement.prestataire != PrestataireSimule.nom:
+            return Response(
+                {"prestataire": ["Réservé au prestataire simulé."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if decision not in {"confirmee", "echouee"}:
+            return Response(
+                {"statut": ["Indiquez « confirmee » ou « echouee »."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        PrestataireSimule.definir_etat(transaction_paiement.reference_prestataire, decision)
+        journaliser(request, f"paiement.simule_{decision}", transaction_paiement)
+        transaction_paiement = synchroniser_transaction(transaction_paiement.id)
+        return Response(self.get_serializer(transaction_paiement).data)
+
+    @action(detail=True, methods=["post"])
+    def synchroniser(self, request, pk=None):
+        transaction_paiement = synchroniser_transaction(self.get_object().id)
+        journaliser(request, "paiement.synchronise", transaction_paiement)
+        return Response(self.get_serializer(transaction_paiement).data)
+
+    @action(detail=True, methods=["post"])
+    def relancer(self, request, pk=None):
+        """Nouvelle tentative après un échec confirmé (versement ou
+        remboursement). Une opération sans réponse du prestataire reste « en
+        attente » et ne peut pas être relancée : pas de double sortie."""
+
+        echec = self.get_object()
+        operations = {
+            "versement_livreur": declencher_versement,
+            "remboursement_vendeur": declencher_remboursement,
+        }
+        if echec.type not in operations or echec.statut != "echouee":
+            return Response(
+                {"statut": ["Seul un versement ou un remboursement échoué se relance."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        nouvelle = operations[echec.type](
+            echec.course_id, autoriser_litige=echec.course.statut == "litige"
+        )
+        if nouvelle is None:
+            return Response(
+                {"statut": ["Un versement est déjà en cours ou effectué."]},
+                status=status.HTTP_409_CONFLICT,
+            )
+        journaliser(request, f"paiement.{echec.type}_relance", nouvelle)
+        return Response(self.get_serializer(nouvelle).data, status=status.HTTP_201_CREATED)
+
+
+def sorties_confirmees(type_operation):
+    return TransactionPaiement.objects.filter(
+        type=type_operation, statut="confirmee"
+    ).values("course_id")
+
+
+class RapprochementView(APIView):
+    """Soldes du grand livre et anomalies à traiter."""
+
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        soldes = {}
+        for ligne in EcritureComptable.objects.values("compte", "sens").annotate(
+            total=Sum("montant")
+        ):
+            signe = 1 if ligne["sens"] == "credit" else -1
+            soldes[ligne["compte"]] = soldes.get(ligne["compte"], 0) + signe * ligne["total"]
+        limite = timezone.now() - timedelta(minutes=30)
+        return Response(
+            {
+                "soldes": soldes,
+                "transactions_par_statut": dict(
+                    TransactionPaiement.objects.values_list("statut")
+                    .annotate(nombre=Count("id"))
+                    .order_by()
+                ),
+                "paiements_en_attente_anciens": TransactionPaiement.objects.filter(
+                    statut__in=TransactionPaiement.EN_COURS, cree_le__lt=limite
+                ).count(),
+                "versements_echoues": TransactionPaiement.objects.filter(
+                    type="versement_livreur", statut="echouee"
+                ).count(),
+                "remboursements_echoues": TransactionPaiement.objects.filter(
+                    type="remboursement_vendeur", statut="echouee"
+                ).count(),
+                "courses_livrees_non_versees": Course.objects.filter(
+                    statut="livree", paiement_confirme_le__isnull=False
+                )
+                .exclude(pk__in=sorties_confirmees("versement_livreur"))
+                .count(),
+                "courses_annulees_non_remboursees": Course.objects.filter(
+                    statut__in=["annulee_vendeur", "annulee_livreur"],
+                    paiement_confirme_le__isnull=False,
+                )
+                .exclude(pk__in=sorties_confirmees("remboursement_vendeur"))
+                .count(),
+            }
+        )
+
+
 class AdminSignalementViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAdminUser]
     serializer_class = AdminSignalementSerializer
@@ -283,6 +523,19 @@ class AdminPaiementViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"])
     def mettre_a_jour(self, request, pk=None):
         paiement = self.get_object()
+        if paiement.type != "encaissement":
+            # Prix de livraison et commission suivent les transactions
+            # vérifiées auprès du prestataire : jamais une saisie manuelle.
+            return Response(
+                {
+                    "type": [
+                        "Seul le montant encaissé à la livraison se rapproche "
+                        "manuellement ; les paiements Mobile Money sont vérifiés "
+                        "auprès du prestataire."
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         nouveau_statut = request.data.get("statut")
         statuts_valides = {value for value, _ in Paiement.STATUTS}
         if nouveau_statut not in statuts_valides:

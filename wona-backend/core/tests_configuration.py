@@ -46,11 +46,56 @@ class GardeFousConfigurationTests(SimpleTestCase):
         self.assertIn("OTP_TEST_NUMEROS", resultat.stderr)
 
     def test_production_valide_demarre(self):
+        # Campagne de test fermée : prestataire simulé explicitement autorisé.
         resultat = charger_configuration(
             DEBUG="False",
             SECRET_KEY=CLE_FACTICE,
             OTP_DEBUG_RETURN_CODE="False",
             OTP_TEST_CODE="",
             SMS_PROVIDER_URL="https://sms.example.test/envoi",
+            PAIEMENT_PRESTATAIRE="simule",
+            PAIEMENT_SIMULE_AUTORISE="True",
+            PAIEMENT_SIMULE_SECRET="s" * 40,
+            PAIEMENT_SIMULE_AUTO_CONFIRMER="False",
         )
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
+
+    def test_paiement_simule_auto_confirme_refuse_en_production(self):
+        resultat = charger_configuration(
+            DEBUG="False",
+            SECRET_KEY=CLE_FACTICE,
+            OTP_DEBUG_RETURN_CODE="False",
+            SMS_PROVIDER_URL="https://sms.example.test/envoi",
+            PAIEMENT_PRESTATAIRE="simule",
+            PAIEMENT_SIMULE_AUTORISE="True",
+            PAIEMENT_SIMULE_SECRET="s" * 40,
+            PAIEMENT_SIMULE_AUTO_CONFIRMER="True",
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("AUTO_CONFIRMER", resultat.stderr)
+
+    def test_secret_simule_par_defaut_refuse_en_production(self):
+        resultat = charger_configuration(
+            DEBUG="False",
+            SECRET_KEY=CLE_FACTICE,
+            OTP_DEBUG_RETURN_CODE="False",
+            SMS_PROVIDER_URL="https://sms.example.test/envoi",
+            PAIEMENT_PRESTATAIRE="simule",
+            PAIEMENT_SIMULE_AUTORISE="True",
+            PAIEMENT_SIMULE_SECRET="dev-only-secret-de-signature-simule",
+            PAIEMENT_SIMULE_AUTO_CONFIRMER="False",
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("PAIEMENT_SIMULE_SECRET", resultat.stderr)
+
+    def test_paiement_simule_refuse_en_production_sans_autorisation(self):
+        resultat = charger_configuration(
+            DEBUG="False",
+            SECRET_KEY=CLE_FACTICE,
+            OTP_DEBUG_RETURN_CODE="False",
+            SMS_PROVIDER_URL="https://sms.example.test/envoi",
+            PAIEMENT_PRESTATAIRE="simule",
+            PAIEMENT_SIMULE_AUTORISE="False",
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("PAIEMENT_SIMULE_AUTORISE", resultat.stderr)

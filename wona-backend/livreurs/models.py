@@ -55,6 +55,16 @@ class Livreur(models.Model):
         null=True,
         blank=True,
     )
+    # Compte qui reçoit les versements (prix − commission). Toute
+    # modification suspend les versements jusqu'à une nouvelle vérification.
+    operateur_mobile_money = models.CharField(
+        max_length=10,
+        choices=[("mixx", "Mixx by Yas"), ("flooz", "Flooz")],
+        blank=True,
+    )
+    numero_mobile_money = models.CharField(max_length=20, blank=True)
+    mobile_money_verifie = models.BooleanField(default=False)
+    mobile_money_verifie_le = models.DateTimeField(null=True, blank=True)
     statut_verification = models.CharField(
         max_length=15,
         choices=STATUT_VERIFICATION,

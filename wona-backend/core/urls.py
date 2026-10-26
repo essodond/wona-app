@@ -7,8 +7,10 @@ from .views import (
     AdminLivreurViewSet,
     AdminPaiementViewSet,
     AdminSignalementViewSet,
+    AdminTransactionPaiementViewSet,
     AdminUtilisateurViewSet,
     ParametresPlateformeView,
+    RapprochementView,
     TableauDeBordAdminView,
     ZoneViewSet,
 )
@@ -22,9 +24,13 @@ router.register("courses", AdminCourseViewSet, basename="admin-courses")
 router.register("signalements", AdminSignalementViewSet, basename="admin-signalements")
 router.register("paiements", AdminPaiementViewSet, basename="admin-paiements")
 router.register("zones", ZoneViewSet, basename="admin-zones")
+router.register(
+    "transactions", AdminTransactionPaiementViewSet, basename="admin-transactions"
+)
 
 urlpatterns = [
     path("tableau-de-bord/", TableauDeBordAdminView.as_view()),
     path("parametres/", ParametresPlateformeView.as_view()),
+    path("rapprochement/", RapprochementView.as_view()),
     path("", include(router.urls)),
 ]

@@ -73,6 +73,10 @@ class AdminLivreurSerializer(serializers.ModelSerializer):
             "nombre_avis",
             "date_inscription",
             "verifie_le",
+            "operateur_mobile_money",
+            "numero_mobile_money",
+            "mobile_money_verifie",
+            "mobile_money_verifie_le",
             "compte_actif",
             "documents",
         ]
@@ -141,6 +145,27 @@ class ParametresPlateformeSerializer(serializers.ModelSerializer):
             "telephone_support",
             "whatsapp_support",
             "prix_livraison_minimum",
+            "prix_livraison_maximum",
             "modifie_le",
         ]
         read_only_fields = ["modifie_le"]
+
+    def validate(self, attrs):
+        def valeur(nom):
+            return attrs.get(nom, getattr(self.instance, nom))
+
+        minimum = valeur("prix_livraison_minimum")
+        if minimum > valeur("prix_livraison_maximum"):
+            raise serializers.ValidationError(
+                "Le prix minimum doit être inférieur au prix maximum."
+            )
+        commission = max(
+            valeur("commission_fixe"),
+            minimum * valeur("commission_pourcentage") / 100,
+        )
+        if commission >= minimum:
+            raise serializers.ValidationError(
+                "La commission doit rester inférieure au prix minimum : le "
+                "livreur doit toujours recevoir un montant positif."
+            )
+        return attrs

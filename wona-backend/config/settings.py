@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "vendeurs",
     "livreurs",
     "courses",
+    "paiements",
 ]
 
 MIDDLEWARE = [
@@ -154,6 +155,8 @@ REST_FRAMEWORK = {
         "uploads": "20/hour",
         "delivery_pin": "5/minute",
         "places": "600/hour",
+        "paiement": "10/minute",
+        "webhook": "300/minute",
     },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
@@ -235,6 +238,42 @@ if not DEBUG and not SMS_PROVIDER_URL and not (OTP_TEST_CODE and OTP_TEST_NUMERO
     raise ImproperlyConfigured(
         "SMS_PROVIDER_URL doit être définie en production pour l'authentification OTP."
     )
+
+# Paiements Mobile Money (décision D-01). Le prestataire simulé ne déplace
+# aucun argent : hors debug, il doit être autorisé explicitement (campagne de
+# test fermée) et ne doit jamais servir à des paiements réels.
+PAIEMENT_PRESTATAIRE = config("PAIEMENT_PRESTATAIRE", default="simule")
+PAIEMENT_SIMULE_AUTORISE = config("PAIEMENT_SIMULE_AUTORISE", default=DEBUG, cast=bool)
+PAIEMENT_SIMULE_AUTO_CONFIRMER = config(
+    "PAIEMENT_SIMULE_AUTO_CONFIRMER", default=DEBUG, cast=bool
+)
+PAIEMENT_SIMULE_SECRET = config(
+    "PAIEMENT_SIMULE_SECRET", default="dev-only-secret-de-signature-simule"
+)
+_secret_simule_dev = "dev-only-secret-de-signature-simule"
+if PAIEMENT_PRESTATAIRE == "simule" and not DEBUG:
+    if not PAIEMENT_SIMULE_AUTORISE:
+        raise ImproperlyConfigured(
+            "Le prestataire de paiement simulé exige PAIEMENT_SIMULE_AUTORISE=True "
+            "hors debug ; configurez un prestataire réel pour la production."
+        )
+    if PAIEMENT_SIMULE_SECRET == _secret_simule_dev or len(PAIEMENT_SIMULE_SECRET) < 32:
+        raise ImproperlyConfigured(
+            "PAIEMENT_SIMULE_SECRET doit être un secret propre d'au moins 32 caractères."
+        )
+    if PAIEMENT_SIMULE_AUTO_CONFIRMER:
+        raise ImproperlyConfigured(
+            "PAIEMENT_SIMULE_AUTO_CONFIRMER est interdit hors debug : un livreur "
+            "partirait sans paiement confirmé par un administrateur."
+        )
+# Frais du prestataire refacturés au vendeur. Valeurs prudentes à remplacer
+# par la grille contractuelle (encaissement et transfert).
+PAIEMENT_FRAIS_POURCENTAGE = config(
+    "PAIEMENT_FRAIS_POURCENTAGE", default=3, cast=float
+)
+PAIEMENT_FRAIS_FIXE = config("PAIEMENT_FRAIS_FIXE", default=0, cast=int)
+# Envoi du PIN par SMS au destinataire (décision D-04, désactivé par défaut).
+PIN_SMS_DESTINATAIRE = config("PIN_SMS_DESTINATAIRE", default=False, cast=bool)
 
 EXPO_PUSH_ENABLED = config("EXPO_PUSH_ENABLED", default=False, cast=bool)
 EXPO_PUSH_URL = config(

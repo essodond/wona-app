@@ -4,6 +4,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from rest_framework import serializers
 from django.urls import reverse
 
+from accounts.validators import normaliser_telephone
+
 from .models import Document, Livreur
 
 
@@ -78,6 +80,9 @@ class LivreurSerializer(serializers.ModelSerializer):
             "derniere_position_lng",
             "position_mise_a_jour_le",
             "peut_accepter_course",
+            "operateur_mobile_money",
+            "numero_mobile_money",
+            "mobile_money_verifie",
             "documents",
         ]
         read_only_fields = [
@@ -93,8 +98,27 @@ class LivreurSerializer(serializers.ModelSerializer):
             "derniere_position_lng",
             "position_mise_a_jour_le",
             "peut_accepter_course",
+            "mobile_money_verifie",
             "documents",
         ]
+
+    def validate_numero_mobile_money(self, value):
+        return normaliser_telephone(value) if value else value
+
+    def validate(self, attrs):
+        operateur = attrs.get(
+            "operateur_mobile_money",
+            getattr(self.instance, "operateur_mobile_money", ""),
+        )
+        numero = attrs.get(
+            "numero_mobile_money",
+            getattr(self.instance, "numero_mobile_money", ""),
+        )
+        if bool(operateur) != bool(numero):
+            raise serializers.ValidationError(
+                {"numero_mobile_money": "Indiquez l'opérateur et le numéro."}
+            )
+        return attrs
 
     def get_peut_accepter_course(self, obj):
         return (
@@ -104,6 +128,16 @@ class LivreurSerializer(serializers.ModelSerializer):
         )
 
     def update(self, instance, validated_data):
+        compte_modifie = any(
+            nom in validated_data
+            and validated_data[nom] != getattr(instance, nom)
+            for nom in ("operateur_mobile_money", "numero_mobile_money")
+        )
+        if compte_modifie:
+            # Protection contre un détournement de compte : un nouveau numéro
+            # ne reçoit aucun versement avant vérification par Wona.
+            validated_data["mobile_money_verifie"] = False
+            validated_data["mobile_money_verifie_le"] = None
         instance = super().update(instance, validated_data)
         if instance.nom and instance.utilisateur.nom_complet != instance.nom:
             instance.utilisateur.nom_complet = instance.nom

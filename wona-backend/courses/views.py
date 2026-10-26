@@ -1,5 +1,7 @@
+import logging
 import secrets
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
@@ -11,7 +13,19 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
 from core.permissions import EstLivreurValide, EstVendeur
+from core.sms import envoyer_sms
 from core.utils import journaliser, notifier
+from paiements.serializers import (
+    DemandePaiementSerializer,
+    TransactionPaiementSerializer,
+)
+from paiements.services import (
+    declencher_remboursement,
+    declencher_versement,
+    initier_paiement,
+    montants_course,
+    synchroniser_transaction,
+)
 
 from .models import Avis, Course, Signalement
 from .serializers import (
@@ -26,6 +40,7 @@ from .serializers import (
 )
 from .services import (
     accepter_course,
+    actualiser_paiements,
     est_participant,
     changer_statut_course,
     confirmer_livraison_pin,
@@ -35,8 +50,39 @@ from .services import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
+def executer_sans_bloquer(operation, course_id):
+    """Opération financière consécutive à un changement déjà enregistré.
+
+    Une erreur ne doit pas faire croire au client que la livraison ou
+    l'annulation a échoué : elle est journalisée et visible au rapprochement.
+    """
+
+    try:
+        operation(course_id)
+    except Exception:
+        logger.exception("Échec de %s pour la course %s.", operation.__name__, course_id)
+
+
+def envoyer_pin_destinataire(course, pin):
+    """Canal SMS du PIN (D-04), en plus de la transmission par le vendeur."""
+
+    if settings.PIN_SMS_DESTINATAIRE and course.statut != "brouillon":
+        envoyer_sms(
+            course.destinataire_telephone,
+            f"Wona : votre colis {course.reference} arrive. Code de remise : {pin}. "
+            "Ne le donnez qu'au livreur, à la réception.",
+        )
+
+
 class TeleversementThrottle(UserRateThrottle):
     scope = "uploads"
+
+
+class PaiementThrottle(UserRateThrottle):
+    scope = "paiement"
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -81,6 +127,8 @@ class CourseViewSet(viewsets.ModelViewSet):
         throttles = super().get_throttles()
         if self.action == "signalements" and self.request.method == "POST":
             throttles.append(TeleversementThrottle())
+        if self.action == "paiement" and self.request.method == "POST":
+            throttles.append(PaiementThrottle())
         return throttles
 
     @transaction.atomic
@@ -100,23 +148,34 @@ class CourseViewSet(viewsets.ModelViewSet):
             course, request.user, "", course.statut, "Création de la demande"
         )
         creer_paiements(course)
+        transaction.on_commit(lambda: envoyer_pin_destinataire(course, pin))
         journaliser(request, "course.creee", course)
         response_data = self.get_serializer(course).data
         response_data["code_pin_livraison"] = pin
         return Response(response_data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args, **kwargs):
-        course = self.get_object()
-        if (
-            request.user.role != "vendeur"
-            or course.vendeur.utilisateur_id != request.user.id
-            or course.livreur_id is not None
-            or course.statut not in {"brouillon", "en_attente"}
-        ):
-            raise serializers.ValidationError(
-                "Cette livraison ne peut plus être modifiée."
+        course_id = self.get_object().pk
+        with transaction.atomic():
+            # Verrou : une acceptation simultanée ne peut pas laisser le
+            # vendeur changer le prix après coup.
+            course = Course.objects.select_for_update(of=("self",)).get(pk=course_id)
+            if (
+                request.user.role != "vendeur"
+                or course.vendeur.utilisateur_id != request.user.id
+                or course.livreur_id is not None
+                or course.statut not in {"brouillon", "en_attente"}
+            ):
+                raise serializers.ValidationError(
+                    "Cette livraison ne peut plus être modifiée."
+                )
+            serializer = self.get_serializer(
+                course, data=request.data, partial=kwargs.get("partial", False)
             )
-        response = super().update(request, *args, **kwargs)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            actualiser_paiements(course)
+        response = Response(self.get_serializer(course).data)
         journaliser(request, "course.modifiee", course)
         return response
 
@@ -228,6 +287,10 @@ class CourseViewSet(viewsets.ModelViewSet):
             serializer.validated_data["pin"],
             serializer.validated_data.get("preuve"),
         )
+        # Hors transaction : l'appel au prestataire ne bloque aucun verrou. La
+        # livraison est acquise même si le versement échoue (relance admin).
+        executer_sans_bloquer(declencher_versement, course.id)
+        course.refresh_from_db()
         return Response(self.get_serializer(course).data)
 
     @action(detail=True, methods=["post"])
@@ -246,7 +309,46 @@ class CourseViewSet(viewsets.ModelViewSet):
         course = changer_statut_course(
             course.id, request, nouveau, serializer.validated_data["motif"]
         )
+        if course.paiement_confirme_le:
+            executer_sans_bloquer(declencher_remboursement, course.id)
+            course.refresh_from_db()
         return Response(self.get_serializer(course).data)
+
+    @action(detail=True, methods=["get", "post"])
+    def paiement(self, request, pk=None):
+        """Montants et état du paiement ; POST : le vendeur paie la course."""
+
+        course = self.get_object()
+        if not est_participant(course, request.user):
+            raise PermissionDenied("Vous ne participez pas à cette livraison.")
+        if request.method == "POST":
+            demande = DemandePaiementSerializer(data=request.data)
+            demande.is_valid(raise_exception=True)
+            transaction_paiement = initier_paiement(
+                course.id, request.user, **demande.validated_data
+            )
+            journaliser(request, "paiement.initie", transaction_paiement)
+            code = status.HTTP_201_CREATED
+        else:
+            # Lecture régulière par l'application : un paiement encore en
+            # attente est relu auprès du prestataire.
+            en_cours = course.transactions.filter(
+                type="paiement_vendeur", statut__in=["initiee", "en_attente"]
+            ).first()
+            if en_cours:
+                synchroniser_transaction(en_cours.id)
+            code = status.HTTP_200_OK
+        course.refresh_from_db()
+        return Response(
+            {
+                "montants": montants_course(course),
+                "paiement_confirme_le": course.paiement_confirme_le,
+                "transactions": TransactionPaiementSerializer(
+                    course.transactions.all(), many=True
+                ).data,
+            },
+            status=code,
+        )
 
     @action(detail=True, methods=["post"])
     def regenerer_pin(self, request, pk=None):
@@ -260,6 +362,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         pin = f"{secrets.randbelow(10_000):04d}"
         course.definir_pin(pin)
         course.save(update_fields=["code_pin_hash", "code_pin_apercu"])
+        envoyer_pin_destinataire(course, pin)
         journaliser(request, "course.pin_regenere", course)
         return Response(
             {"code_pin_livraison": pin, "code_pin_apercu": course.code_pin_apercu}
@@ -408,6 +511,11 @@ class CourseViewSet(viewsets.ModelViewSet):
         if request.user.role == "livreur":
             queryset = queryset.filter(livreur=request.user.livreur)
         terminees = queryset.filter(statut="livree")
+        totaux = terminees.aggregate(
+            brut=Sum("prix_livraison"), commissions=Sum("commission_wona")
+        )
+        brut = totaux["brut"] or 0
+        commissions = totaux["commissions"] or 0
         return Response(
             {
                 "total": queryset.count(),
@@ -418,9 +526,11 @@ class CourseViewSet(viewsets.ModelViewSet):
                 "en_cours": queryset.exclude(
                     statut__in=Course.STATUTS_TERMINAUX
                 ).exclude(statut__in=["brouillon", "en_attente"]).count(),
-                "montant_livraisons": terminees.aggregate(
-                    total=Sum("prix_livraison")
-                )["total"]
-                or 0,
+                # Pour un livreur : revenus nets (prix − commission Wona).
+                "montant_livraisons": (
+                    brut - commissions if request.user.role == "livreur" else brut
+                ),
+                "montant_brut": brut,
+                "commissions_wona": commissions,
             }
         )

@@ -1,3 +1,5 @@
+from decimal import ROUND_HALF_UP, Decimal
+
 from django.db import transaction
 from django.db.models import Avg, Count
 from django.utils import timezone
@@ -54,7 +56,21 @@ def creer_historique(course, utilisateur, ancien, nouveau, commentaire=""):
     )
 
 
+def calculer_commission(prix_livraison):
+    params = ParametresPlateforme.charger()
+    commission = max(
+        Decimal(params.commission_fixe),
+        Decimal(prix_livraison) * params.commission_pourcentage / 100,
+    )
+    return commission.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
 def creer_paiements(course):
+    """Crée les lignes de suivi et fige la commission sur la course."""
+
+    if not course.commission_wona:
+        course.commission_wona = calculer_commission(course.prix_livraison)
+        course.save(update_fields=["commission_wona"])
     Paiement.objects.get_or_create(
         course=course,
         type="livraison",
@@ -69,16 +85,32 @@ def creer_paiements(course):
                 "methode": course.methode_paiement,
             },
         )
-    params = ParametresPlateforme.charger()
-    commission = max(
-        params.commission_fixe,
-        course.prix_livraison * params.commission_pourcentage / 100,
-    )
     Paiement.objects.get_or_create(
         course=course,
         type="commission",
-        defaults={"montant": round(commission), "methode": course.methode_paiement},
+        defaults={"montant": course.commission_wona, "methode": course.methode_paiement},
     )
+
+
+def actualiser_paiements(course):
+    """Aligne les montants suivis après une modification de la course.
+
+    Appelé uniquement tant que la course n'a ni livreur ni paiement : les
+    montants sont alors encore libres.
+    """
+
+    course.commission_wona = calculer_commission(course.prix_livraison)
+    course.save(update_fields=["commission_wona"])
+    course.paiements.filter(type="livraison").update(montant=course.prix_livraison)
+    course.paiements.filter(type="commission").update(montant=course.commission_wona)
+    if course.montant_a_recuperer:
+        Paiement.objects.update_or_create(
+            course=course,
+            type="encaissement",
+            defaults={"montant": course.montant_a_recuperer},
+        )
+    else:
+        course.paiements.filter(type="encaissement", statut="non_paye").delete()
 
 
 @transaction.atomic
@@ -164,6 +196,14 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
     } and not (est_livreur or user.is_staff):
         raise serializers.ValidationError(
             "Seul le livreur assigné peut effectuer cette étape."
+        )
+    if (
+        nouveau_statut == "en_route_retrait"
+        and not course.paiement_confirme_le
+        and not user.is_staff
+    ):
+        raise serializers.ValidationError(
+            "La course doit être payée par le vendeur avant le départ."
         )
     if nouveau_statut == "colis_recupere" and not course.remise_confirmee_par_vendeur:
         raise serializers.ValidationError(
@@ -287,9 +327,8 @@ def _confirmer_livraison_pin(course_id, request, pin, preuve=None):
     course.save()
     creer_historique(course, request.user, ancien, "livree", "PIN vérifié")
     liberer_livreur(course)
-    course.paiements.filter(type="livraison").update(
-        statut="paye", paye_le=timezone.now()
-    )
+    # Plus de passage automatique à « payé » : le paiement est constaté auprès
+    # du prestataire, le versement au livreur suit cette confirmation.
     notifier(
         course.vendeur.utilisateur,
         "Livraison terminée",

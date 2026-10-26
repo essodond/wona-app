@@ -47,12 +47,16 @@ class Course(models.Model):
         ("grand", "Grand, 5 à 15 kg"),
         ("tres_grand", "Très grand, plus de 15 kg"),
     ]
+    # Paiement exclusivement par Mobile Money via Wona (décision D-01).
+    # Les anciennes valeurs restent lisibles pour l'historique.
     METHODES_PAIEMENT = [
-        ("especes", "Espèces"),
-        ("tmoney", "TMoney"),
+        ("mixx", "Mixx by Yas"),
         ("flooz", "Flooz"),
-        ("direct", "Paiement direct"),
+        ("tmoney", "TMoney (ancien)"),
+        ("especes", "Espèces (ancien)"),
+        ("direct", "Paiement direct (ancien)"),
     ]
+    METHODES_ACTIVES = {"mixx", "flooz"}
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     reference = models.CharField(
@@ -117,8 +121,17 @@ class Course(models.Model):
         validators=[MinValueValidator(0)],
     )
     methode_paiement = models.CharField(
-        max_length=20, choices=METHODES_PAIEMENT, default="especes"
+        max_length=20, choices=METHODES_PAIEMENT, default="mixx"
     )
+    # Commission figée à la création : un changement de paramètres ne
+    # modifie jamais une course existante.
+    commission_wona = models.DecimalField(
+        max_digits=10,
+        decimal_places=0,
+        default=0,
+        validators=[MinValueValidator(0)],
+    )
+    paiement_confirme_le = models.DateTimeField(null=True, blank=True)
     urgence = models.CharField(max_length=15, choices=URGENCES, default="normale")
     statut = models.CharField(
         max_length=24, choices=STATUT_CHOICES, default="brouillon", db_index=True
@@ -223,7 +236,7 @@ class Paiement(models.Model):
         max_digits=12, decimal_places=0, validators=[MinValueValidator(0)]
     )
     methode = models.CharField(
-        max_length=20, choices=Course.METHODES_PAIEMENT, default="especes"
+        max_length=20, choices=Course.METHODES_PAIEMENT, default="mixx"
     )
     reference = models.CharField(max_length=120, blank=True)
     statut = models.CharField(max_length=20, choices=STATUTS, default="non_paye")

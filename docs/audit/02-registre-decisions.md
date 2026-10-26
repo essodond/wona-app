@@ -1,8 +1,10 @@
 # WONA — Registre des décisions (26/10/2026)
 
-Statut : **toutes à valider par le propriétaire**, sauf mention contraire. Urgence : 🔴 bloque le lancement · 🟠 avant le pilote · 🟢 après.
+Statut : D-01 à D-04 **validées le 26/10/2026** par le propriétaire ; les autres restent à valider. Urgence : 🔴 bloque le lancement · 🟠 avant le pilote · 🟢 après.
 
 ## D-01 🔴 Flux de paiement et encaissement de la commission
+
+> **DÉCISION (26/10/2026)** : option **B**. Le vendeur paie via WONA en Mobile Money uniquement (espèces interdites), **avant la course** (à l'acceptation). WONA conserve 300 FCFA et reverse le solde au livreur **après la livraison confirmée par PIN**. Les frais du prestataire sont **ajoutés au montant payé par le vendeur**. Aucun portefeuille utilisateur. Réserves : les fonds restent sur le compte marchand WONA pendant la course, ce qui impose un avis juridique BCEAO avant tout paiement réel ; un compte marchand chez un prestataire avec API de transfert est nécessaire (CinetPay pressenti).
 
 **Problème** : le modèle visé (« le vendeur paie, le livreur reçoit directement sur Mixx, WONA prélève 300 FCFA ») suppose un partage automatique des fonds.
 **Constat de recherche** : aucun agrégateur opérant au Togo ne documente de *split payment* natif. Le seul flux proche documenté est encaissement → solde marchand WONA → API de transfert (CinetPay, éventuellement FedaPay/Gozem). Dans ce cas, **les fonds transitent par WONA**, ce qui peut relever de la transmission de fonds pour compte de tiers (instruction BCEAO n°001-01-2024). C'est une **hypothèse juridique**, à faire valider.
@@ -18,13 +20,19 @@ Statut : **toutes à valider par le propriétaire**, sauf mention contraire. Urg
 
 ## D-02 🔴 Montant et assiette de la commission
 
+> **DÉCISION** : 300 FCFA fixes par course livrée, paramétrables.
+
 Code actuel : `max(commission_fixe=0, 10 %)`. Options : 300 FCFA fixes · pourcentage · fixe avec plancher. **Recommandation** : 300 FCFA fixes (pourcentage 0, fixe 300), paramétrable, et historisés sur chaque course. À confirmer face au prix moyen d'une course à Lomé, qui n'est pas connu (voir le budget).
 
 ## D-03 🔴 Qui fixe le prix de livraison ?
 
+> **DÉCISION** : le vendeur propose le prix. Minimum 500 FCFA, maximum 25 000 FCFA (proposition retenue), tous deux paramétrables.
+
 Aujourd'hui, le vendeur saisit un prix libre. Options : grille WONA par zone ou distance calculée côté serveur · prix libre avec plancher et plafond · négociation. **Recommandation** : prix proposé par le vendeur, encadré par un minimum et un maximum serveur par zone, et distance recalculée côté serveur (ne plus faire confiance au client).
 
 ## D-04 🔴 Mécanisme de confirmation de réception
+
+> **DÉCISION** : les deux canaux du PIN sont conservés (SMS au destinataire activable, et transmission par le vendeur). Photo de preuve **obligatoire**. PIN à 6 chiffres au lot 5.
 
 Le PIN existe (4 chiffres, sans limite d'essais). **Recommandation** : PIN à 6 chiffres, 5 essais par course puis passage en litige, envoi du PIN par SMS au destinataire (coût : 1 SMS par course) plutôt que par le vendeur, et photo de preuve obligatoire.
 
@@ -38,6 +46,8 @@ Aucun délai n'existe aujourd'hui. Valeurs à décider :
 Ces délais nécessitent une **file de tâches** (D-10).
 
 ## D-06 🟠 Échecs, retours, litiges, remboursements
+
+> **Questions ouvertes par le lot 2** : (1) frais du prestataire remboursés ou non au vendeur lors d'une annulation (actuellement : non) ; (2) indemnité du livreur si le vendeur annule après son arrivée au retrait (actuellement : aucune) ; (3) statut final d'une course après décision de litige (actuellement : reste « litige »).
 
 À définir :
 - statut « retour au vendeur » ;

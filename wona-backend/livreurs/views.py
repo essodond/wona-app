@@ -39,8 +39,15 @@ class ProfilLivreurView(APIView):
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
+        livreur = request.user.livreur
+        ancien_compte = [livreur.operateur_mobile_money, livreur.numero_mobile_money]
         instance = serializer.save()
-        journaliser(request, "livreur.profil_modifie", instance)
+        nouveau_compte = [instance.operateur_mobile_money, instance.numero_mobile_money]
+        details = {}
+        if nouveau_compte != ancien_compte:
+            # Trace complète d'un changement de compte de versement.
+            details = {"ancien_compte": ancien_compte, "nouveau_compte": nouveau_compte}
+        journaliser(request, "livreur.profil_modifie", instance, details)
         return Response(serializer.data)
 
 

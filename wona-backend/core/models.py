@@ -94,13 +94,13 @@ class ParametresPlateforme(models.Model):
     commission_pourcentage = models.DecimalField(
         max_digits=5,
         decimal_places=2,
-        default=10,
+        default=0,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
     commission_fixe = models.DecimalField(
         max_digits=10,
         decimal_places=0,
-        default=0,
+        default=300,
         validators=[MinValueValidator(0)],
     )
     telephone_support = models.CharField(max_length=20, blank=True)
@@ -108,8 +108,14 @@ class ParametresPlateforme(models.Model):
     prix_livraison_minimum = models.DecimalField(
         max_digits=10,
         decimal_places=0,
-        default=300,
+        default=500,
         validators=[MinValueValidator(0)],
+    )
+    prix_livraison_maximum = models.DecimalField(
+        max_digits=10,
+        decimal_places=0,
+        default=25000,
+        validators=[MinValueValidator(1)],
     )
     modifie_le = models.DateTimeField(auto_now=True)
 
