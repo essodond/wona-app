@@ -1,6 +1,14 @@
 # WONA — Backlog priorisé et plan d'exécution (26/10/2026)
 
-Statut : **lot 1 terminé et commité** (`05-rapport-lot1-securite.md`). **Lot 2 terminé le 26/10/2026** (82 tests OK, non commité ; `07-rapport-lot2-paiements.md`) — ne pas déployer avant le lot 5 (mobile). **Lot 5 (mobile) terminé** (tsc OK, export Android OK, parcours sur appareil non vérifié ; `09-rapport-lot5-mobile.md`, non commité). Lots 3, 4 et 6 : à faire.
+Statut au 17/12/2026 : **lots 1 à 6 terminés et commités** (branche `securite/lot1-backend`) :
+- lot 1 : `05-rapport-lot1-securite.md` ;
+- lot 2 : `07-rapport-lot2-paiements.md` ;
+- lot 3 : `11-rapport-lot3-exploitation.md` ;
+- lot 4 : `12-rapport-lot4-service.md` ;
+- lot 5 : `09-rapport-lot5-mobile.md` ;
+- lot 6 : `13-rapport-lot6-qualite.md`.
+
+**111 tests backend OK** (2 ignorés : concurrence PostgreSQL non exécutable sous SQLite local), `check --deploy` OK, lint et tests admin OK, `tsc` et export Android OK. Restent des actions **externes** côté propriétaire : comptes/bucket R2, passerelle SMS, déploiement Railway et préproduction, CI sur GitHub, builds EAS et test sur appareil réel, prestataire Mobile Money réel, validation juridique et test réel de restauration. Voir `docs/exploitation/checklist-mise-en-production.md`.
 
 Les identifiants entre parenthèses renvoient au rapport d'audit (S = sécurité, F = fonctionnel, O = opérations) et au registre des décisions (D-xx).
 
@@ -33,8 +41,8 @@ Dépend de D-02, D-03, D-04 et D-06 (partiellement). Agents : backend-developer,
 | L2.6 | Issue des litiges : clôture par l'admin, journalisée (D-06) | Tests admin |
 | L2.7 | Revenus du livreur calculés en net | Test sur les statistiques |
 
-## Lot 3 — P0 Exploitation
-Dépend de D-09 et D-11. Agent : devops-sre-engineer. Une **dépense** est à valider avant toute action.
+## Lot 3 — P0 Exploitation ✅ code terminé (comptes et déploiement restant côté propriétaire)
+Dépend de D-09 et D-11. Voir `11-rapport-lot3-exploitation.md`.
 
 | ID | Tâche |
 |---|---|
@@ -44,8 +52,8 @@ Dépend de D-09 et D-11. Agent : devops-sre-engineer. Une **dépense** est à va
 | L3.4 | Sauvegardes PostgreSQL et **restauration testée** ; procédure de retour arrière |
 | L3.5 | Point de santé `/api/health/` (existant) avec alertes de disponibilité |
 
-## Lot 4 — P1 Fonctionnement du service
-Dépend de D-05, D-08 et D-10.
+## Lot 4 — P1 Fonctionnement du service ✅ code terminé (passerelle SMS réelle restant à choisir)
+Dépend de D-05, D-08 et D-10. L4.6 (facturation séparée de la commission) n'est pas retenue : la commission est prélevée sur le paiement de la course (D-01-B). Voir `12-rapport-lot4-service.md`.
 
 | ID | Tâche |
 |---|---|
@@ -56,7 +64,7 @@ Dépend de D-05, D-08 et D-10.
 | L4.5 | PIN envoyé par SMS au destinataire ; preuve photo obligatoire (D-04) |
 | L4.6 | Facturation hebdomadaire de la commission au livreur, avec lien de paiement agrégateur et blocage au-delà d'un plafond (D-01-A). Intégration agrégateur : vérification du statut par API et webhook signé, avec idempotence |
 
-## Lot 5 — P1/P2 Mobile ✅ terminé (L5.4 navigation externe et L5.7 builds EAS restants)
+## Lot 5 — P1/P2 Mobile ✅ code terminé (L5.7 builds EAS et essai appareil restant côté propriétaire)
 Agent : mobile-developer. Lire d'abord la doc Expo de la version retenue (D-16).
 
 | ID | Tâche |
@@ -69,12 +77,14 @@ Agent : mobile-developer. Lire d'abord la doc Expo de la version retenue (D-16).
 | L5.6 | Écrans paiement livreur, statut « payé », commission due |
 | L5.7 | Builds EAS preview, tests sur appareils Android (petit et grand écran) |
 
-## Lot 6 — P2/P3 Qualité et nettoyage
-- Admin : révocation du jeton à la déconnexion ; CSP resserrée ; suppression de drizzle, `chatgpt-auth` et `examples` ; mise à jour de `next`.
-- `npm audit` : mises à jour ciblées.
-- Versioning `/api/v1/`.
-- Suppression de l'abonnement et du `mockData` mort.
-- Documentation finale : guide de déploiement, procédures, checklist de production, CGU (à faire valider par un juriste).
+## Lot 6 — P2/P3 Qualité et nettoyage ✅ terminé (voir `13-rapport-lot6-qualite.md`)
+- Admin : révocation du jeton à la déconnexion ; CSP resserrée ; suppression de drizzle, `chatgpt-auth` et `examples` ; confirmation du numéro Mobile Money à la validation d'un livreur.
+- Fichier de dépendances admin mis à jour ; `npm audit` ciblé non relancé intégralement.
+- Versioning `/api/v1/` en place.
+- Suppression de l'abonnement, de `mockData` mort, de `MapPlaceholder`, d'OSRM et de `react-native-webview`.
+- Issue des litiges D-06 : clôture `livree` ou `echouee`, remboursement relançable.
+- CI réparée (déclencheurs et services PostgreSQL).
+- Documentation finale : `docs/exploitation/` (déploiement, sauvegarde/restauration, checklist, retour arrière) et `docs/juridique/` (brouillons CGU et confidentialité, à faire valider par un juriste).
 
 ## Ordre et parallélisme
 1. **Lot 1** dès validation (backend seul).
@@ -91,3 +101,7 @@ Après chaque lot : tests, revue de code, contrôle de sécurité, mise à jour 
 - Changements d'authentification et de permissions (lots 1.1 à 1.6) : approbation du lot avant le début.
 - Tout déploiement, `git push`, build ou soumission EAS.
 - Modification de `AGENTS.md`.
+
+## Accords obtenus le 17/12/2026
+
+Le propriétaire a validé : le périmètre « code restant complet » (lots 3, 4, 6 et finitions mobiles), les règles de service par défaut (D-05, D-06), l'ajout des deux dépendances (`django-storages[s3]` et file de tâches PostgreSQL), et le commit/push sur la branche `securite/lot1-backend` (dépôt public accepté).

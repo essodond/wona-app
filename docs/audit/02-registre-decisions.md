@@ -1,6 +1,6 @@
 # WONA — Registre des décisions (26/10/2026)
 
-Statut : D-01 à D-04 **validées le 26/10/2026** par le propriétaire ; les autres restent à valider. Urgence : 🔴 bloque le lancement · 🟠 avant le pilote · 🟢 après.
+Statut au 17/12/2026 : D-01 à D-04 validées le 26/10/2026 ; D-05, D-06, D-09 (mise en œuvre), D-10, D-11 (configuration), D-13 (nettoyage), D-14 et D-16 validées le 17/12/2026. D-07, D-08 (choix du prestataire), D-12 (clé éventuelle), D-15 (validation juridique) et D-17 restent à finaliser côté propriétaire. Urgence : 🔴 bloque le lancement · 🟠 avant le pilote · 🟢 après.
 
 ## D-01 🔴 Flux de paiement et encaissement de la commission
 
@@ -38,7 +38,9 @@ Le PIN existe (4 chiffres, sans limite d'essais). **Recommandation** : PIN à 6 
 
 ## D-05 🟠 Délais, expiration, désistement
 
-Aucun délai n'existe aujourd'hui. Valeurs à décider :
+> **DÉCISION (17/12/2026)** : propositions par défaut retenues et implémentées au lot 4 — expiration d'une course en attente à **60 min**, délai d'arrivée au retrait à **45 min**, **republication automatique** après désistement du livreur avant retrait. Les valeurs sont paramétrables (`DELAI_EXPIRATION_COURSE_MIN`, `DELAI_ARRIVEE_RETRAIT_MIN`). Les échéances sont appliquées par la commande `traiter_echeances`.
+
+Valeurs retenues :
 - expiration d'une course en attente : proposé 60 min ;
 - délai d'arrivée au retrait : proposé 45 min ;
 - en cas de désistement du livreur, la course est republiée automatiquement au lieu d'être close.
@@ -47,7 +49,7 @@ Ces délais nécessitent une **file de tâches** (D-10).
 
 ## D-06 🟠 Échecs, retours, litiges, remboursements
 
-> **Questions ouvertes par le lot 2** : (1) frais du prestataire remboursés ou non au vendeur lors d'une annulation (actuellement : non) ; (2) indemnité du livreur si le vendeur annule après son arrivée au retrait (actuellement : aucune) ; (3) statut final d'une course après décision de litige (actuellement : reste « litige »).
+> **DÉCISION (17/12/2026)** : propositions par défaut retenues et implémentées au lot 6 — (1) les **frais du prestataire ne sont pas remboursés** au vendeur lors d'une annulation ou d'un remboursement ; (2) **aucune indemnité** n'est versée au livreur en cas d'annulation tardive du vendeur ; (3) un litige est **clôturé par l'admin** en `livree` (versement au livreur, horodatage de livraison) ou en `echouee` (remboursement du vendeur). La décision est journalisée, notifiée aux deux parties, et le remboursement en échec peut être relancé. Le statut « retour au vendeur » et les pénalités d'annulation tardive restent hors périmètre du pilote.
 
 À définir :
 - statut « retour au vendeur » ;
@@ -55,7 +57,7 @@ Ces délais nécessitent une **file de tâches** (D-10).
 - issue d'un litige : clôture « livrée » ou « échouée » par l'admin, plus remboursement ;
 - pénalités d'annulation tardive.
 
-**Recommandation** : clôture par l'admin, avec une décision journalisée.
+**Mise en œuvre** : `core/views.py` (`resoudre_litige`), `paiements/services.py` (`controler` accepte `echouee` pour relancer un remboursement), migration `courses/0006_alter_course_statut.py`.
 
 ## D-07 🟠 Vérification et suspension des livreurs
 
@@ -69,18 +71,26 @@ Le processus de 5 pièces avec validation admin existe. À décider :
 Passerelle SMS à choisir : agrégateur local (50 à 100 FCFA estimés, **non confirmé**) ou Twilio (0,4946 USD ≈ 290 FCFA, confirmé).
 **Recommandation** : agrégateur local ou opérateur, avec Twilio en secours. Supprimer `OTP_TEST_CODE` en production.
 
+**État au 17/12/2026** : le code est prêt (envoi par tâche PostgreSQL, erreur `503` si l'envoi échoue, contrat HTTP `SMS_PROVIDER_URL`, `OTP_TEST_CODE` limité aux numéros listés hors debug). Le choix du prestataire, l'ouverture du compte et les tests SMS réels restent à faire par le propriétaire.
+
 ## D-09 🔴 Stockage des fichiers et données personnelles
 
 Le disque Railway est éphémère. **Recommandation** : stockage objet privé (Cloudflare R2, gratuit jusqu'à 10 Go), URL signées courtes, rétention des pièces KYC définie. Une déclaration à l'**IPDCP** (loi n°2019-014) est probablement requise ; à confirmer avec un juriste.
+
+**DÉCISION (17/12/2026)** : Cloudflare R2 retenu et intégré dans le code (activation conditionnelle par `STORAGE_S3_*`, URL signées 600 s, commande `migrer_media_vers_stockage`). Le compte, le bucket privé, le jeton et la rétention des pièces KYC restent à créer/décider par le propriétaire ; brouillon de politique de confidentialité dans `docs/juridique/`.
 
 ## D-10 🟠 Tâches asynchrones
 
 Les SMS, notifications push, expirations et reçus Expo sont aujourd'hui synchrones. **Recommandation** : une file de tâches qui utilise PostgreSQL (Django-Q2 ou `django-tasks`), pour éviter d'ajouter un service Redis au départ.
 
+**DÉCISION (17/12/2026)** : file PostgreSQL via `django.tasks` natif + `django-tasks-db`, activée par `TACHES_BASE_DE_DONNEES=True`, worker `manage.py db_worker`, commandes planifiées `traiter_echeances` et `traiter_recus_push` (implémentée au lot 4).
+
 ## D-11 🟠 Hébergement
 
 Options : Railway (configuration existante), Render, Hetzner/DigitalOcean (VPS, moins cher mais plus d'exploitation).
 **Recommandation** : rester sur Railway Hobby puis Pro, avec PostgreSQL managé, sauvegardes activées et restauration testée, et un environnement de préproduction séparé.
+
+**DÉCISION (17/12/2026)** : Railway retenu. `railway.json` est prêt (healthcheck `/api/health/`, migrations au pre-deploy, gunicorn 2 workers). Création des environnements, activation des sauvegardes et test de restauration à faire par le propriétaire (`docs/exploitation/`).
 
 ## D-12 🟢 GPS et cartographie
 
@@ -95,19 +105,25 @@ vinext est expérimental et lié aux plateformes Sites/Cloudflare. Options :
 - le migrer vers Vite ou Next standard ;
 - s'appuyer sur l'admin Django.
 
-**Recommandation** : le garder pour le pilote (il fonctionne et ses tests passent), supprimer les gabarits inutilisés, et planifier une migration ensuite.
+**DÉCISION (17/12/2026)** : conservé pour le pilote ; gabarits inutilisés (drizzle, `chatgpt-auth`, `examples`) supprimés, CSP resserrée, déconnexion avec révocation du jeton. Migration ultérieure éventuelle.
 
 ## D-14 🟢 Abonnement livreur
 
 Le modèle et l'écran existent mais sont inutilisés, et ils contredisent le modèle « commission par course ». **Recommandation** : les supprimer, ou les masquer jusqu'à une décision.
 
+**DÉCISION (17/12/2026)** : supprimés (backend, admin, écran et route mobile, migration `livreurs/0006_delete_abonnement.py`).
+
 ## D-15 🟠 Juridique
 
 À préparer : CGU, politique de confidentialité, contrat livreur (statut indépendant), contrat avec le prestataire de paiement, déclaration IPDCP. **À valider par un juriste togolais**, rien ne doit être présenté comme acquis.
 
+**État au 17/12/2026** : brouillons rédigés dans `docs/juridique/cgu-brouillon.md` et `docs/juridique/politique-confidentialite-brouillon.md`, clairement marqués « ne pas publier ». Validation juridique, contrats et déclaration IPDCP restent entièrement à faire.
+
 ## D-16 🔴 Version d'Expo de référence
 
 `AGENTS.md` cite la v57 alors que le projet est en SDK 58. **Recommandation** : mettre à jour `AGENTS.md` vers la v58 (modification de fichier d'instructions, donc accord requis).
+
+**DÉCISION (17/12/2026)** : `AGENTS.md` mis à jour vers `https://docs.expo.dev/versions/v58.0.0/`.
 
 ## D-17 🟠 Lancement
 

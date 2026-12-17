@@ -6,7 +6,7 @@ Wona est une plateforme de livraison de proximité pour le Togo. Le dépôt cont
 - une API Django 6 sécurisée ;
 - un portail web séparé réservé à l’administrateur.
 
-Le MVP couvre l’inscription OTP, les profils, les documents livreur, la validation administrative, la publication et l’acceptation unique des courses, le suivi des statuts, les coordonnées masquées avant acceptation, le PIN de livraison, la preuve photo, la messagerie, les notifications, les paiements suivis séparément, les avis, les incidents, les zones et les commissions.
+Le MVP couvre l’inscription OTP, les profils, les documents livreur, la validation administrative (avec confirmation du compte Mobile Money), la publication et l’acceptation unique des courses, l’expiration et la republication automatiques, le suivi des statuts (y compris `echouee`), les coordonnées masquées avant acceptation, le PIN à 6 chiffres de livraison, la preuve photo obligatoire, la messagerie, les notifications push, les paiements Mobile Money (Mixx by Yas / Flooz) avec commission fixe et grand livre, les avis, les incidents, les zones et les litiges.
 
 ## Prérequis
 
@@ -40,6 +40,10 @@ En développement, `OTP_DEBUG_RETURN_CODE=True` renvoie le code dans la réponse
 ```
 
 Vérification de santé : `GET http://127.0.0.1:8000/api/health/`.
+
+Préfixes : l’API est servie sous `/api/` (compatibilité) et `/api/v1/`. Pour les tâches asynchrones en production, activer `TACHES_BASE_DE_DONNEES=True` et lancer `python manage.py db_worker` ; les commandes planifiées sont `python manage.py traiter_echeances` et `python manage.py traiter_recus_push`. Voir `docs/exploitation/guide-deploiement-production.md`.
+
+Stockage des fichiers : disque local par défaut ; configurer `STORAGE_S3_BUCKET` et les identifiants R2 pour un stockage privé avec URL signées. Migrer les fichiers existants avec `python manage.py migrer_media_vers_stockage`.
 
 ## 2. Démarrer l’application mobile
 
@@ -89,45 +93,51 @@ npm run dev
 
 Ouvrir `http://localhost:3000` et se connecter avec le superutilisateur Django. Le portail permet :
 
-- d’examiner chaque document et de valider, refuser ou suspendre un livreur ;
+- d’examiner chaque document et de valider (avec confirmation du numéro Mobile Money), refuser ou suspendre un livreur ;
 - de consulter les courses et les montants séparés ;
 - de suspendre ou réactiver un utilisateur ;
 - de traiter les signalements ;
 - de rapprocher les paiements ;
 - de gérer les zones, commissions et coordonnées du support.
 
-Un livreur ne peut être validé que lorsque les cinq documents requis sont eux-mêmes validés.
+Un livreur ne peut être validé que lorsque les cinq documents requis sont eux-mêmes validés et qu’un compte Mobile Money renseigné est confirmé par l’administrateur.
 
 ## Cycle d’une course
 
 ```text
-en_attente → acceptee → en_route_retrait → arrive_retrait
-           → confirmation du vendeur → colis_recupere
-           → en_livraison → PIN valide → livree
+en_attente → acceptee → paiement Mobile Money confirmé → en_route_retrait
+           → arrive_retrait → confirmation du vendeur → colis_recupere
+           → en_livraison → PIN valide + photo → livree
 ```
 
-Après récupération, une annulation simple est interdite : le livreur doit déclarer un incident ou un échec. Une seule course active est autorisée par livreur.
+Une course en attente expire après 60 min ; un livreur non arrivé au retrait sous 45 min rend la course aux livreurs disponibles ; un désistement avant retrait republie la course. Un litige est clôturé par l’admin en `livree` (versement) ou `echouee` (remboursement). Après récupération, une annulation simple est interdite : le livreur doit déclarer un incident ou un échec. Une seule course active est autorisée par livreur.
 
 ## Tests
 
 ```powershell
-.\wona-backend\.venv\Scripts\python.exe .\wona-backend\manage.py test accounts courses core vendeurs livreurs --noinput
+.\wona-backend\.venv\Scripts\python.exe .\wona-backend\manage.py test --noinput
 cd admin-web
+npm run lint
 npm test
+cd ..
+npm run typecheck
 ```
 
-Les tests couvrent notamment l’usage unique du code OTP, le cloisonnement des rôles, le masquage des informations, l’acceptation atomique, le cycle strict, le PIN, l’annulation après retrait, les permissions administrateur, les documents privés et les paiements.
+La suite backend compte 111 tests (2 tests de concurrence PostgreSQL sont ignorés sous SQLite local et s’exécutent en CI). Elle couvre l’usage unique du code OTP, le cloisonnement des rôles, le masquage des informations, l’acceptation atomique, le cycle strict, le PIN, l’annulation après retrait, les permissions administrateur, les documents privés, les paiements, les délais et la republication, la file de tâches, les notifications push, le stockage privé et la limite de taille des requêtes.
 
 ## Mise en production
 
-Avant toute ouverture au public :
+Avant toute ouverture au public, suivre `docs/exploitation/checklist-mise-en-production.md`. En résumé : `SECRET_KEY` aléatoire, `DEBUG=False`, hôtes/CORS exacts, PostgreSQL et sauvegardes chiffrées, stockage R2 privé, passerelle SMS, Expo Push/EAS, `TACHES_BASE_DE_DONNEES=True` avec worker et tâches planifiées, `NUM_PROXIES` vérifié, API et portail en HTTPS, `check --deploy` vert et restauration testée.
 
-1. définir un `SECRET_KEY` aléatoire, `DEBUG=False`, les hôtes et origines CORS exacts ;
-2. utiliser PostgreSQL avec sauvegardes chiffrées ;
-3. configurer la passerelle SMS, Expo Push et le projet EAS ;
-4. publier l’API derrière HTTPS et un proxy respectant `X-Forwarded-Proto` ;
-5. ne jamais exposer directement `media/documents/livreurs` depuis le serveur web ;
-6. relier `NEXT_PUBLIC_WONA_API_URL` et `EXPO_PUBLIC_API_URL` au domaine HTTPS réel ;
-7. lancer `python manage.py check --deploy`, les tests et une sauvegarde de restauration.
+Le workflow CI est dans `.github/workflows/ci.yml` (backend PostgreSQL, admin, mobile).
 
-Les intégrations Mobile Money automatiques restent volontairement hors du MVP décrit : Wona enregistre et rapproche les paiements TMoney, Flooz, espèces ou directs, sans initier de débit.
+Les paiements Mobile Money passent par une interface de prestataire : seul le prestataire **simulé** est fourni (aucun argent réel déplacé, utilisable uniquement en test fermé avec `PAIEMENT_SIMULE_AUTORISE=True` et sans confirmation automatique hors debug). Un adaptateur réel (CinetPay ou autre) reste à brancher après ouverture du compte marchand et validation juridique (BCEAO).
+
+Documentation associée :
+
+- `docs/exploitation/guide-deploiement-production.md` ;
+- `docs/exploitation/sauvegarde-et-restauration.md` ;
+- `docs/exploitation/checklist-mise-en-production.md` ;
+- `docs/exploitation/procedure-retour-arriere.md` ;
+- `docs/juridique/` (brouillons CGU et politique de confidentialité, à faire valider par un juriste) ;
+- `docs/audit/` (audit, décisions, backlog, rapports de lots).
