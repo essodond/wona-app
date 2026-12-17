@@ -3,8 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { RouteCoordinate } from '../services/routing';
-import { isCoordinateInTogo } from '../services/locationResolver';
+import { isCoordinateInTogo, type RouteCoordinate } from '../services/locationResolver';
 import { colors, radii, shadow, spacing } from '../theme';
 import Button from './Button';
 

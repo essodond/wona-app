@@ -19,7 +19,6 @@ export type RootStackParamList = {
   LivreurNavigation: { courseId: string };
   LivreurHistoriqueDetail: { courseId: string };
   LivreurResumeFinCourse: { courseId: string };
-  LivreurAbonnement: undefined;
 };
 
 export type VendeurTabParamList = {

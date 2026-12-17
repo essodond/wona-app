@@ -49,6 +49,10 @@ type Courier = {
   note_moyenne: string;
   nombre_avis: number;
   date_inscription: string;
+  operateur_mobile_money: string;
+  numero_mobile_money: string;
+  mobile_money_verifie: boolean;
+  mobile_money_verifie_le?: string | null;
   compte_actif: boolean;
   documents: Document[];
 };
@@ -223,6 +227,7 @@ const LABELS: Record<string, string> = {
   colis_recupere: "Colis récupéré",
   en_livraison: "En livraison",
   livree: "Livrée",
+  echouee: "Échouée",
   echec: "Échec",
   annulee_vendeur: "Annulée vendeur",
   annulee_livreur: "Annulée livreur",
@@ -235,6 +240,8 @@ const LABELS: Record<string, string> = {
   paye: "Payé",
   rembourse: "Remboursé",
   conteste: "Contesté",
+  mixx: "Mixx by Yas",
+  flooz: "Flooz",
 };
 
 const label = (value: string) => LABELS[value] || value.replaceAll("_", " ");
@@ -373,10 +380,29 @@ export default function AdminDashboard() {
     }
   };
 
-  const logout = () => {
-    sessionStorage.clear();
-    setAuthenticated(false);
-    setDashboard(null);
+  const logout = async () => {
+    try {
+      const refresh = sessionStorage.getItem("wona.admin.refresh");
+      let access = sessionStorage.getItem("wona.admin.access");
+      if (refresh && !access) access = await refreshToken();
+      const refreshCourant = sessionStorage.getItem("wona.admin.refresh");
+      if (access && refreshCourant) {
+        await fetch(`${API_URL}/auth/deconnexion/`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${access}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh: refreshCourant }),
+        });
+      }
+    } catch {
+      // La déconnexion locale reste garantie même si le serveur est injoignable.
+    } finally {
+      sessionStorage.clear();
+      setAuthenticated(false);
+      setDashboard(null);
+    }
   };
 
   const selectTab = (target: Tab) => {
@@ -547,7 +573,7 @@ export default function AdminDashboard() {
           {tab === "couriers" ? (
             <Couriers
               items={couriers}
-              onDecision={(id, decision) => {
+              onDecision={(id, decision, numeroMobileMoney) => {
                 const commentaire =
                   window.prompt(
                     decision === "valider"
@@ -557,7 +583,12 @@ export default function AdminDashboard() {
                 if (decision !== "valider" && !commentaire.trim()) return;
                 mutate(
                   `/administration/livreurs/${id}/${decision}/`,
-                  { commentaire },
+                  {
+                    commentaire,
+                    ...(numeroMobileMoney
+                      ? { numero_mobile_money: numeroMobileMoney }
+                      : {}),
+                  },
                   "couriers",
                 );
               }}
@@ -775,6 +806,7 @@ function Couriers({
   onDecision: (
     id: string,
     decision: "valider" | "refuser" | "suspendre",
+    numeroMobileMoney?: string,
   ) => void;
   onDocument: (id: string, status: "valide" | "refuse") => void;
 }) {
@@ -802,12 +834,43 @@ function Couriers({
                   Inscrit le {date(courier.date_inscription)} ·{" "}
                   {courier.immatriculation_moto || "Sans immatriculation"}
                 </small>
+                <small>
+                  Mobile Money :{" "}
+                  {courier.numero_mobile_money
+                    ? `${courier.numero_mobile_money} (${label(
+                        courier.operateur_mobile_money || "operateur_inconnu",
+                      )}) · ${
+                        courier.mobile_money_verifie
+                          ? `vérifié le ${date(
+                              courier.mobile_money_verifie_le || "",
+                            )}`
+                          : "non vérifié"
+                      }`
+                    : "non renseigné"}
+                </small>
               </div>
               <div className="courier-actions">
                 {courier.statut_verification !== "valide" ? (
                   <button
                     className="success"
-                    onClick={() => onDecision(courier.id, "valider")}
+                    onClick={() => {
+                      if (!courier.numero_mobile_money) {
+                        window.alert(
+                          "Le livreur doit d'abord renseigner son compte Mobile Money.",
+                        );
+                        return;
+                      }
+                      const confirmation = window.prompt(
+                        "Confirmez le numéro Mobile Money à vérifier",
+                        courier.numero_mobile_money,
+                      );
+                      if (confirmation === null) return;
+                      onDecision(
+                        courier.id,
+                        "valider",
+                        confirmation.trim() || undefined,
+                      );
+                    }}
                   >
                     Valider
                   </button>

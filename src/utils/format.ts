@@ -19,6 +19,7 @@ export const TERMINAL_STATUSES: DeliveryStatus[] = [
   'annulee_vendeur',
   'annulee_livreur',
   'litige',
+  'echouee',
 ];
 
 export const STATUS_PROGRESS: Record<DeliveryStatus, number> = {
@@ -34,5 +35,6 @@ export const STATUS_PROGRESS: Record<DeliveryStatus, number> = {
   annulee_vendeur: 1,
   annulee_livreur: 1,
   litige: 1,
+  echouee: 1,
 };
 

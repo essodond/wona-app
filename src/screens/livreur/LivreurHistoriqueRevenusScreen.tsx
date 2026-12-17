@@ -31,6 +31,7 @@ const STATUS_ICON: Partial<Record<DeliveryStatus, string>> = {
   annulee_vendeur: 'close-circle-outline',
   annulee_livreur: 'close-circle-outline',
   litige: 'shield-alert-outline',
+  echouee: 'alert-circle-outline',
 };
 
 export default function LivreurHistoriqueRevenusScreen() {

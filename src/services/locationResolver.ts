@@ -1,5 +1,9 @@
 import * as Location from 'expo-location';
-import type { RouteCoordinate } from './routing';
+
+export type RouteCoordinate = {
+  latitude: number;
+  longitude: number;
+};
 
 const GOOGLE_MAPS_HOSTS = new Set([
   'maps.app.goo.gl',

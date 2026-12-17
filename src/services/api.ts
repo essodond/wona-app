@@ -14,8 +14,16 @@ import type {
 } from '../types/api';
 import { tokenStorage } from './storage';
 
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+if (!configuredApiUrl && process.env.NODE_ENV === 'production') {
+  throw new Error(
+    'EXPO_PUBLIC_API_URL est obligatoire pour une compilation de production.',
+  );
+}
+
 export const API_URL = (
-  process.env.EXPO_PUBLIC_API_URL || 'http://10.131.219.200:8000/api'
+  configuredApiUrl || 'http://10.131.219.200:8000/api'
 ).replace(/\/$/, '');
 
 const REQUEST_TIMEOUT_MS = 20_000;

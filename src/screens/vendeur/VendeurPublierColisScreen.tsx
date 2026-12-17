@@ -16,8 +16,11 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import type { Delivery } from '../../types/api';
 import { deliveryApi, type UploadAsset } from '../../services/api';
-import { isCoordinateInTogo, resolveAddressCoordinate } from '../../services/locationResolver';
-import type { RouteCoordinate } from '../../services/routing';
+import {
+  isCoordinateInTogo,
+  resolveAddressCoordinate,
+  type RouteCoordinate,
+} from '../../services/locationResolver';
 import { deliveryPinStorage } from '../../services/storage';
 import { colors, fonts, radii, shadow, spacing } from '../../theme';
 import TopBar from '../../components/TopBar';

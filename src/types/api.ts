@@ -12,7 +12,8 @@ export type DeliveryStatus =
   | 'echec'
   | 'annulee_vendeur'
   | 'annulee_livreur'
-  | 'litige';
+  | 'litige'
+  | 'echouee';
 
 export type User = {
   id: string;

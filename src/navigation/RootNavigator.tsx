@@ -24,7 +24,6 @@ import LivreurCourseActiveScreen from '../screens/livreur/LivreurCourseActiveScr
 import LivreurNavigationScreen from '../screens/livreur/LivreurNavigationScreen';
 import LivreurHistoriqueDetailScreen from '../screens/livreur/LivreurHistoriqueDetailScreen';
 import LivreurResumeFinCourseScreen from '../screens/livreur/LivreurResumeFinCourseScreen';
-import LivreurAbonnementScreen from '../screens/livreur/LivreurAbonnementScreen';
 import NotificationsScreen from '../screens/common/NotificationsScreen';
 import CourseMessagesScreen from '../screens/common/CourseMessagesScreen';
 import { useAuth } from '../context/AuthContext';
@@ -88,7 +87,6 @@ export default function RootNavigator() {
               <Stack.Screen name="LivreurNavigation" component={LivreurNavigationScreen} />
               <Stack.Screen name="LivreurHistoriqueDetail" component={LivreurHistoriqueDetailScreen} />
               <Stack.Screen name="LivreurResumeFinCourse" component={LivreurResumeFinCourseScreen} />
-              <Stack.Screen name="LivreurAbonnement" component={LivreurAbonnementScreen} />
             </>
           )}
           <Stack.Screen name="Notifications" component={NotificationsScreen} />

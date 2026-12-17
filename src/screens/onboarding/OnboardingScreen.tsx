@@ -15,11 +15,34 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, spacing } from '../../theme';
-import { onboardingSteps } from '../../data/mockData';
 import ProgressDots from '../../components/ProgressDots';
 import Button from '../../components/Button';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'>;
+
+const onboardingSteps = [
+  {
+    id: 1,
+    image: require('../../../assets/onboarding/publish-parcel.jpg'),
+    imageLabel: 'Une commerçante confie un colis à un livreur Wona',
+    title: 'Publiez un colis, un livreur vous répond',
+    text: 'Simple et rapide. Décrivez votre besoin et recevez des propositions instantanément.',
+  },
+  {
+    id: 2,
+    image: require('../../../assets/onboarding/live-tracking.jpg'),
+    imageLabel: 'Une commerçante suit l’arrivée de son livreur sur son téléphone',
+    title: 'Suivez votre livraison en temps réel',
+    text: "Gardez l'esprit tranquille. Visualisez chaque étape du trajet de votre colis sur la carte.",
+  },
+  {
+    id: 3,
+    image: require('../../../assets/onboarding/cash-on-delivery.jpg'),
+    imageLabel: 'Une cliente règle sa course depuis son téléphone',
+    title: 'Payez par Mobile Money en toute sécurité',
+    text: 'Réglez la livraison par Mixx by Yas ou Flooz via Wona avant le départ du livreur.',
+  },
+];
 
 const { width } = Dimensions.get('window');
 

@@ -55,5 +55,9 @@ test("publishes defensive browser headers", async () => {
 
   assert.equal(values["X-Frame-Options"], "DENY");
   assert.equal(values["X-Content-Type-Options"], "nosniff");
-  assert.match(values["Content-Security-Policy"], /frame-ancestors 'none'/);
+  const csp = values["Content-Security-Policy"];
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /connect-src 'self' http:\/\/127\.0\.0\.1:8000/);
+  assert.doesNotMatch(csp, /connect-src[^;]* https:/);
 });
