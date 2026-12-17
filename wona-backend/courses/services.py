@@ -1,12 +1,14 @@
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.conf import settings
 from django.db import transaction
-from django.db.models import Avg, Count
+from django.db.models import Avg, Count, Q
 from django.utils import timezone
 from rest_framework import serializers
 
 from core.models import ParametresPlateforme
-from core.utils import journaliser, notifier
+from core.utils import journaliser, journaliser_systeme, notifier
 from livreurs.models import Livreur
 
 from .models import Course, HistoriqueStatut, Paiement
@@ -54,6 +56,32 @@ def creer_historique(course, utilisateur, ancien, nouveau, commentaire=""):
         nouveau_statut=nouveau,
         commentaire=commentaire[:500],
     )
+
+
+def notifier_livreurs_disponibles(course, exclure_livreur_id=None):
+    """Signale une nouvelle course aux livreurs validés et disponibles."""
+
+    livreurs = (
+        Livreur.objects.filter(
+            statut_verification="valide",
+            statut_disponibilite="disponible",
+            utilisateur__is_active=True,
+        )
+        .select_related("utilisateur")
+    )
+    if exclure_livreur_id:
+        livreurs = livreurs.exclude(pk=exclure_livreur_id)
+    trajet = f"{course.zone_depart or 'Départ'} → {course.zone_arrivee or 'Arrivée'}"
+    description = (course.description_colis or "").strip()[:80]
+    message = f"{trajet} · {int(course.prix_livraison)} FCFA — {description}"
+    for livreur in livreurs:
+        notifier(
+            livreur.utilisateur,
+            "Nouvelle livraison disponible",
+            message,
+            "course",
+            {"course_id": str(course.id)},
+        )
 
 
 def calculer_commission(prix_livraison):
@@ -227,6 +255,12 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
             )
 
     ancien = course.statut
+    if (
+        nouveau_statut == "annulee_livreur"
+        and ancien in {"acceptee", "en_route_retrait", "arrive_retrait"}
+        and course.livreur_id
+    ):
+        return _republier_apres_desistement(course, request, ancien, commentaire)
     course.statut = nouveau_statut
     if ancien == "litige":
         # Réouverture par un administrateur : nouveau cycle de 5 essais PIN.
@@ -243,6 +277,8 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
     creer_historique(course, user, ancien, nouveau_statut, commentaire)
     if nouveau_statut in Course.STATUTS_TERMINAUX:
         liberer_livreur(course)
+    if nouveau_statut == "en_attente" and ancien != "en_attente":
+        notifier_livreurs_disponibles(course)
 
     if course.livreur_id:
         destinataires = {
@@ -263,6 +299,48 @@ def changer_statut_course(course_id, request, nouveau_statut, commentaire=""):
         "course.statut_modifie",
         course,
         {"ancien": ancien, "nouveau": nouveau_statut},
+    )
+    return course
+
+
+def _republier_apres_desistement(course, request, ancien, commentaire):
+    """Un livreur se retire avant le retrait : la course repart en attente."""
+
+    livreur = course.livreur
+    course.livreur = None
+    course.statut = "en_attente"
+    course.acceptee_le = None
+    course.publiee_le = timezone.now()
+    course.remise_confirmee_par_vendeur = False
+    course.remise_confirmee_le = None
+    course.motif_annulation = ""
+    course.save()
+    Livreur.objects.filter(
+        pk=livreur.pk, statut_disponibilite="en_livraison"
+    ).update(statut_disponibilite="disponible")
+    creer_historique(
+        course,
+        request.user,
+        ancien,
+        "en_attente",
+        f"Désistement du livreur : {commentaire}",
+    )
+    notifier(
+        course.vendeur.utilisateur,
+        "Votre demande est de nouveau publiée",
+        (
+            f"{livreur.nom} s'est désisté de {course.reference}. "
+            "La demande est de nouveau visible par les livreurs disponibles."
+        ),
+        "course",
+        {"course_id": str(course.id), "statut": "en_attente"},
+    )
+    notifier_livreurs_disponibles(course, exclure_livreur_id=livreur.pk)
+    journaliser(
+        request,
+        "course.republiee",
+        course,
+        {"ancien": ancien, "livreur_id": str(livreur.pk), "motif": commentaire},
     )
     return course
 
@@ -382,3 +460,140 @@ def recalculer_note(utilisateur):
     profil.note_moyenne = round(agregat["moyenne"] or 0, 2)
     profil.nombre_avis = agregat["nombre"] or 0
     profil.save(update_fields=["note_moyenne", "nombre_avis"])
+
+
+def expirer_courses_en_attente():
+    """Annule les demandes restées sans livreur au-delà du délai (D-05)."""
+
+    seuil = timezone.now() - timedelta(
+        minutes=settings.DELAI_EXPIRATION_COURSE_MIN
+    )
+    candidates = list(
+        Course.objects.filter(statut="en_attente", livreur__isnull=True)
+        .filter(
+            Q(publiee_le__lte=seuil)
+            | Q(publiee_le__isnull=True, date_creation__lte=seuil)
+        )
+        .values_list("pk", flat=True)
+    )
+    expirees = 0
+    for course_id in candidates:
+        with transaction.atomic():
+            course = (
+                Course.objects.select_for_update(of=("self",))
+                .select_related("vendeur__utilisateur")
+                .get(pk=course_id)
+            )
+            if course.statut != "en_attente" or course.livreur_id is not None:
+                continue
+            reference = course.publiee_le or course.date_creation
+            if reference > seuil:
+                continue
+            ancien = course.statut
+            course.statut = "annulee_vendeur"
+            course.motif_annulation = (
+                "Expirée : aucun livreur disponible dans le délai imparti."
+            )
+            course.save(
+                update_fields=["statut", "motif_annulation", "date_modification"]
+            )
+            creer_historique(
+                course,
+                None,
+                ancien,
+                "annulee_vendeur",
+                "Expiration automatique de la demande",
+            )
+            journaliser_systeme("course.expiree", course)
+            notifier(
+                course.vendeur.utilisateur,
+                "Demande expirée",
+                (
+                    f"Aucun livreur n'a pris en charge {course.reference} dans "
+                    "le délai imparti. La demande a été annulée."
+                ),
+                "course",
+                {"course_id": str(course.id), "statut": course.statut},
+            )
+            expirees += 1
+    return expirees
+
+
+def liberer_courses_sans_arrivee():
+    """Rend la course aux livreurs si le livreur n'arrive pas au retrait."""
+
+    maintenant = timezone.now()
+    seuil = maintenant - timedelta(minutes=settings.DELAI_ARRIVEE_RETRAIT_MIN)
+    candidates = list(
+        Course.objects.filter(
+            statut__in=["acceptee", "en_route_retrait"],
+            acceptee_le__isnull=False,
+            acceptee_le__lte=seuil,
+        ).values_list("pk", flat=True)
+    )
+    liberees = 0
+    for course_id in candidates:
+        with transaction.atomic():
+            course = (
+                Course.objects.select_for_update(of=("self",))
+                .select_related("vendeur__utilisateur", "livreur__utilisateur")
+                .get(pk=course_id)
+            )
+            if (
+                course.statut not in {"acceptee", "en_route_retrait"}
+                or not course.livreur_id
+                or not course.acceptee_le
+                or course.acceptee_le > seuil
+            ):
+                continue
+            ancien = course.statut
+            ancien_livreur = course.livreur
+            course.livreur = None
+            course.statut = "en_attente"
+            course.acceptee_le = None
+            course.publiee_le = maintenant
+            course.remise_confirmee_par_vendeur = False
+            course.remise_confirmee_le = None
+            course.save()
+            Livreur.objects.filter(
+                pk=ancien_livreur.pk, statut_disponibilite="en_livraison"
+            ).update(statut_disponibilite="disponible")
+            creer_historique(
+                course,
+                None,
+                ancien,
+                "en_attente",
+                "Délai d'arrivée au point de retrait dépassé",
+            )
+            journaliser_systeme(
+                "course.delai_retrait_depasse",
+                course,
+                {"livreur_id": str(ancien_livreur.pk)},
+            )
+            notifier(
+                course.vendeur.utilisateur,
+                "Recherche d'un nouveau livreur",
+                (
+                    f"{ancien_livreur.nom} n'est pas arrivé au point de retrait "
+                    f"à temps pour {course.reference}. La demande est de "
+                    "nouveau proposée aux livreurs disponibles."
+                ),
+                "course",
+                {"course_id": str(course.id), "statut": "en_attente"},
+            )
+            notifier(
+                ancien_livreur.utilisateur,
+                "Course retirée",
+                (
+                    f"Vous n'êtes pas arrivé au point de retrait à temps pour "
+                    f"{course.reference}. La course a été remise aux livreurs "
+                    "disponibles."
+                ),
+                "course",
+                {"course_id": str(course.id), "statut": "en_attente"},
+            )
+            notifier_livreurs_disponibles(
+                course, exclure_livreur_id=ancien_livreur.pk
+            )
+            liberees += 1
+    return liberees

@@ -593,7 +593,7 @@ class GrandLivreEtProfilTests(PaiementsTestCase):
 
     @override_settings(PIN_SMS_DESTINATAIRE=True)
     def test_pin_envoye_par_sms_au_destinataire_si_active(self):
-        envoyer_patch = mock.patch("courses.views.envoyer_sms")
+        envoyer_patch = mock.patch("core.sms.envoyer_sms")
         with envoyer_patch as envoyer, self.captureOnCommitCallbacks(execute=True):
             self.client.force_authenticate(self.vendeur_user)
             reponse = self.client.post(

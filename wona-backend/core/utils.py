@@ -4,7 +4,6 @@ from django.conf import settings
 from django.db import transaction
 
 from .models import JournalAudit, Notification
-from .push import envoyer_notification_push
 
 
 def adresse_ip(request):
@@ -38,6 +37,18 @@ def journaliser(request, action, cible=None, details=None):
     )
 
 
+def journaliser_systeme(action, cible=None, details=None):
+    """Trace une action automatique (expiration, délai dépassé)."""
+
+    return JournalAudit.objects.create(
+        utilisateur=None,
+        action=action,
+        cible_type=cible.__class__.__name__ if cible else "",
+        cible_id=str(getattr(cible, "pk", "")) if cible else "",
+        details=details or {},
+    )
+
+
 def notifier(utilisateur, titre, message, type_notification="systeme", donnees=None):
     notification = Notification.objects.create(
         utilisateur=utilisateur,
@@ -46,5 +57,11 @@ def notifier(utilisateur, titre, message, type_notification="systeme", donnees=N
         type=type_notification,
         donnees=donnees or {},
     )
-    transaction.on_commit(lambda: envoyer_notification_push(notification))
+
+    def envoyer_push():
+        from .taches import envoyer_push_tache
+
+        envoyer_push_tache.enqueue(str(notification.pk))
+
+    transaction.on_commit(envoyer_push)
     return notification

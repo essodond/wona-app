@@ -52,6 +52,19 @@ INSTALLED_APPS = [
     "paiements",
 ]
 
+# File de tâches en base (django-tasks-db / django.tasks natif de Django 6).
+# Désactivée par défaut : les tâches s'exécutent alors immédiatement (tests,
+# développement). En production, activer TACHES_BASE_DE_DONNEES et lancer le
+# worker « python manage.py db_worker ».
+TACHES_BASE_DE_DONNEES = config("TACHES_BASE_DE_DONNEES", default=False, cast=bool)
+if TACHES_BASE_DE_DONNEES:
+    INSTALLED_APPS.append("django_tasks_db")
+    TASKS = {
+        "default": {
+            "BACKEND": "django_tasks_db.backend.DatabaseBackend",
+        }
+    }
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.LimiteTailleRequeteMiddleware",
@@ -324,10 +337,24 @@ PAIEMENT_FRAIS_FIXE = config("PAIEMENT_FRAIS_FIXE", default=0, cast=int)
 # Envoi du PIN par SMS au destinataire (décision D-04, désactivé par défaut).
 PIN_SMS_DESTINATAIRE = config("PIN_SMS_DESTINATAIRE", default=False, cast=bool)
 
+# Délais de service (décision D-05). Une demande sans livreur expire au bout
+# de DELAI_EXPIRATION_COURSE_MIN ; un livreur qui n'est pas arrivé au retrait
+# dans DELAI_ARRIVEE_RETRAIT_MIN rend la course aux livreurs disponibles.
+DELAI_EXPIRATION_COURSE_MIN = config(
+    "DELAI_EXPIRATION_COURSE_MIN", default=60, cast=int
+)
+DELAI_ARRIVEE_RETRAIT_MIN = config(
+    "DELAI_ARRIVEE_RETRAIT_MIN", default=45, cast=int
+)
+
 EXPO_PUSH_ENABLED = config("EXPO_PUSH_ENABLED", default=False, cast=bool)
 EXPO_PUSH_URL = config(
     "EXPO_PUSH_URL",
     default="https://exp.host/--/api/v2/push/send",
+)
+EXPO_PUSH_RECEIPTS_URL = config(
+    "EXPO_PUSH_RECEIPTS_URL",
+    default="https://exp.host/--/api/v2/push/getReceipts",
 )
 EXPO_ACCESS_TOKEN = config("EXPO_ACCESS_TOKEN", default="")
 

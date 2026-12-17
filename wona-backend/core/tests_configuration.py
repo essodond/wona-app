@@ -117,3 +117,10 @@ class GardeFousConfigurationTests(SimpleTestCase):
         )
         self.assertNotEqual(resultat.returncode, 0)
         self.assertIn("STORAGE_S3_ACCESS_KEY_ID", resultat.stderr)
+
+    def test_file_de_taches_en_base_activee(self):
+        resultat = charger_configuration(
+            DEBUG="True",
+            TACHES_BASE_DE_DONNEES="True",
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)

@@ -43,6 +43,32 @@ class Notification(models.Model):
         ]
 
 
+class TicketPush(models.Model):
+    """Ticket Expo Push en attente de son accusé de réception."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket_id = models.CharField(max_length=160, unique=True)
+    appareil = models.ForeignKey(
+        "accounts.AppareilNotification",
+        on_delete=models.CASCADE,
+        related_name="tickets_push",
+    )
+    notification = models.ForeignKey(
+        Notification,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tickets_push",
+    )
+    statut = models.CharField(max_length=20, blank=True)
+    erreur = models.CharField(max_length=160, blank=True)
+    traite_le = models.DateTimeField(null=True, blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["traite_le", "cree_le"])]
+
+
 class JournalAudit(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     utilisateur = models.ForeignKey(

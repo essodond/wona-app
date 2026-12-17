@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
 from core.permissions import EstLivreurValide, EstVendeur
-from core.sms import envoyer_sms
+from core.taches import envoyer_sms_tache
 from core.utils import journaliser, notifier
 from paiements.serializers import (
     DemandePaiementSerializer,
@@ -46,6 +46,7 @@ from .services import (
     confirmer_livraison_pin,
     creer_historique,
     creer_paiements,
+    notifier_livreurs_disponibles,
     recalculer_note,
 )
 
@@ -76,7 +77,7 @@ def envoyer_pin_destinataire(course, pin):
     """Canal SMS du PIN (D-04), en plus de la transmission par le vendeur."""
 
     if settings.PIN_SMS_DESTINATAIRE and course.statut != "brouillon":
-        envoyer_sms(
+        envoyer_sms_tache.enqueue(
             course.destinataire_telephone,
             f"Wona : votre colis {course.reference} arrive. Code de remise : {pin}. "
             "Ne le donnez qu'au livreur, à la réception.",
@@ -154,6 +155,8 @@ class CourseViewSet(viewsets.ModelViewSet):
             course, request.user, "", course.statut, "Création de la demande"
         )
         creer_paiements(course)
+        if publier:
+            notifier_livreurs_disponibles(course)
         transaction.on_commit(lambda: envoyer_pin_destinataire(course, pin))
         journaliser(request, "course.creee", course)
         response_data = self.get_serializer(course).data
@@ -315,7 +318,12 @@ class CourseViewSet(viewsets.ModelViewSet):
         course = changer_statut_course(
             course.id, request, nouveau, serializer.validated_data["motif"]
         )
-        if course.paiement_confirme_le:
+        # Un désistement de livreur avant le retrait republie la course : le
+        # paiement déjà encaissé reste affecté à la nouvelle course.
+        if (
+            course.statut in {"annulee_vendeur", "annulee_livreur"}
+            and course.paiement_confirme_le
+        ):
             executer_sans_bloquer(declencher_remboursement, course.id)
             course.refresh_from_db()
         return Response(self.get_serializer(course).data)

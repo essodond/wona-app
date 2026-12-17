@@ -166,7 +166,10 @@ class ProtectionOTPTests(APITestCase):
         OTP_TEST_NUMEROS=["+22890445566"],
     )
     def test_code_de_test_refuse_hors_liste_de_numeros(self):
-        self.assertEqual(self.demander("90123400").status_code, 202)
+        from unittest import mock
+
+        with mock.patch("accounts.views.envoyer_sms", return_value=True):
+            self.assertEqual(self.demander("90123400").status_code, 202)
         refus = self.verifier("482731", telephone="90123400")
         self.assertEqual(refus.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Utilisateur.objects.filter(telephone="+22890123400").exists())

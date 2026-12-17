@@ -99,7 +99,7 @@ class DemandeOTPView(APIView):
         CodeOTP.objects.filter(
             telephone=telephone, role=role, utilise=False
         ).update(utilise=True, utilise_le=timezone.now())
-        CodeOTP.objects.create(
+        otp = CodeOTP.objects.create(
             telephone=telephone,
             role=role,
             code=make_password(code_clair),
@@ -107,10 +107,21 @@ class DemandeOTPView(APIView):
             + timedelta(seconds=settings.OTP_TTL_SECONDS),
             adresse_ip=adresse_ip(request),
         )
-        envoyer_sms(
+        envoye = envoyer_sms(
             telephone,
             f"Votre code Wona est {code_clair}. Il expire dans 5 minutes.",
         )
+        if not envoye:
+            # Ne pas faire croire à l'utilisateur qu'un SMS est parti.
+            otp.delete()
+            return Response(
+                {
+                    "detail": (
+                        "L'envoi du SMS a échoué. Réessayez dans un instant."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         payload = dict(reponse_generique)
         if settings.OTP_DEBUG_RETURN_CODE:
