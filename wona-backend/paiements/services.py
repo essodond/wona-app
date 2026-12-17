@@ -434,11 +434,15 @@ def declencher_versement(course_id, autoriser_litige=False):
 
 
 def declencher_remboursement(course_id, autoriser_litige=False):
-    """Rembourse au vendeur le prix de la course (frais du prestataire non
-    remboursés : point à confirmer, décision D-06)."""
+    """Rembourse au vendeur le prix de la course (D-06 : les frais du
+    prestataire ne sont pas remboursés, aucune indemnité livreur)."""
 
     def controler(course):
-        statuts = STATUTS_ANNULES | ({"litige"} if autoriser_litige else set())
+        statuts = (
+            STATUTS_ANNULES
+            | {"echouee"}
+            | ({"litige"} if autoriser_litige else set())
+        )
         if course.statut not in statuts:
             raise serializers.ValidationError(
                 "Le remboursement suit une annulation ou une décision de litige."

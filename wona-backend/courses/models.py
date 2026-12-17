@@ -29,9 +29,11 @@ class Course(models.Model):
         ("annulee_vendeur", "Annulée par le vendeur"),
         ("annulee_livreur", "Annulée par le livreur"),
         ("litige", "Litige ou problème signalé"),
+        ("echouee", "Échouée"),
     ]
     STATUTS_TERMINAUX = {
         "livree",
+        "echouee",
         "annulee_vendeur",
         "annulee_livreur",
         "litige",

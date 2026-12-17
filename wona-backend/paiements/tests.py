@@ -540,10 +540,68 @@ class VersementEtRemboursementTests(PaiementsTestCase):
             url, {"decision": "rembourser_vendeur", "motif": "Colis perdu"}, format="json"
         )
         self.assertEqual(decision.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertEqual(course.statut, "echouee")
+        self.assertIsNone(course.livree_le)
+        self.assertEqual(
+            course.historique_statuts.order_by("-date_creation").first().nouveau_statut,
+            "echouee",
+        )
+        self.assertTrue(
+            self.vendeur_user.notifications.filter(titre="Litige tranché").exists()
+        )
         seconde = self.client.post(
             url, {"decision": "verser_livreur", "motif": "Erreur"}, format="json"
         )
-        self.assertEqual(seconde.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(seconde.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(solde_fonds_course(course), 0)
+        self.assertFalse(course.transactions.filter(type="versement_livreur").exists())
+
+    def test_litige_verse_au_livreur_clot_en_livree(self):
+        course = self.payer_et_confirmer()
+        course.statut = "litige"
+        course.save()
+        self.client.force_authenticate(self.admin)
+        reponse = self.client.post(
+            f"/api/administration/courses/{course.id}/resoudre_litige/",
+            {"decision": "verser_livreur", "motif": "Preuve de livraison"},
+            format="json",
+        )
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
+        self.assertEqual(course.statut, "livree")
+        self.assertIsNotNone(course.livree_le)
+        self.assertEqual(course.date_livraison, course.livree_le)
+        versement = course.transactions.get(type="versement_livreur")
+        self.assertEqual(versement.statut, "confirmee")
+        self.assertEqual(versement.montant, 1700)
+        self.assertEqual(solde_fonds_course(course), 0)
+        self.assertEqual(
+            course.historique_statuts.order_by("-date_creation").first().nouveau_statut,
+            "livree",
+        )
+
+    def test_litige_rembourse_puis_relance_sur_course_echouee(self):
+        course = self.payer_et_confirmer()
+        course.statut = "litige"
+        course.save()
+        PrestataireSimule.forcer_prochain_resultat("echouee")
+        self.client.force_authenticate(self.admin)
+        decision = self.client.post(
+            f"/api/administration/courses/{course.id}/resoudre_litige/",
+            {"decision": "rembourser_vendeur", "motif": "Colis perdu"},
+            format="json",
+        )
+        self.assertEqual(decision.status_code, status.HTTP_200_OK)
+        echec = course.transactions.get(type="remboursement_vendeur")
+        self.assertEqual(echec.statut, "echouee")
+        course.refresh_from_db()
+        self.assertEqual(course.statut, "echouee")
+        relance = self.client.post(
+            f"/api/administration/transactions/{echec.id}/relancer/"
+        )
+        self.assertEqual(relance.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(relance.data["statut"], "confirmee")
         self.assertEqual(solde_fonds_course(course), 0)
 
     def test_paiement_manuel_du_prix_interdit_a_l_admin(self):

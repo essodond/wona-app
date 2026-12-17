@@ -160,23 +160,3 @@ class Document(models.Model):
             )
         ]
         ordering = ["type"]
-
-
-class Abonnement(models.Model):
-    PALIER_CHOICES = [("standard", "Standard"), ("premium", "Premium")]
-    STATUT_CHOICES = [("actif", "Actif"), ("expire", "Expiré")]
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    livreur = models.ForeignKey(
-        Livreur,
-        on_delete=models.CASCADE,
-        related_name="abonnements",
-    )
-    palier = models.CharField(max_length=10, choices=PALIER_CHOICES)
-    date_debut = models.DateField()
-    date_fin = models.DateField()
-    statut = models.CharField(
-        max_length=10,
-        choices=STATUT_CHOICES,
-        default="actif",
-    )

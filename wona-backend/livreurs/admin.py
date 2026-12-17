@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Abonnement, Document, Livreur
+from .models import Document, Livreur
 
 
 class DocumentInline(admin.TabularInline):
@@ -22,6 +22,3 @@ class LivreurAdmin(admin.ModelAdmin):
     list_filter = ("statut_verification", "statut_disponibilite", "ville")
     search_fields = ("nom", "utilisateur__telephone", "immatriculation_moto")
     inlines = [DocumentInline]
-
-
-admin.site.register(Abonnement)

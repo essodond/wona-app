@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from accounts.models import Utilisateur
 from accounts.validators import normaliser_telephone
 from courses.models import Course, HistoriqueStatut, Paiement, Signalement
+from courses.services import liberer_livreur
 from livreurs.models import Document, Livreur
 from paiements.models import EcritureComptable, TransactionPaiement
 from paiements.prestataires.simule import PrestataireSimule
@@ -363,18 +364,56 @@ class AdminCourseViewSet(viewsets.ReadOnlyModelViewSet):
                 {"paiement": ["Les fonds de cette course ont déjà été reversés."]},
                 status=status.HTTP_409_CONFLICT,
             )
+        if decision == "verser_livreur":
+            nouveau_statut = "livree"
+            maintenant = timezone.now()
+            course.statut = nouveau_statut
+            course.livree_le = maintenant
+            course.date_livraison = maintenant
+            course.save(
+                update_fields=[
+                    "statut",
+                    "livree_le",
+                    "date_livraison",
+                    "date_modification",
+                ]
+            )
+            message = (
+                f"Le litige sur {course.reference} est clos : la livraison est "
+                "validée et le versement au livreur est déclenché."
+            )
+        else:
+            nouveau_statut = "echouee"
+            course.statut = nouveau_statut
+            course.save(update_fields=["statut", "date_modification"])
+            message = (
+                f"Le litige sur {course.reference} est clos : la course est "
+                "échouée et le remboursement du vendeur est déclenché."
+            )
+        liberer_livreur(course)
         HistoriqueStatut.objects.create(
             course=course,
             utilisateur=request.user,
             ancien_statut="litige",
-            nouveau_statut="litige",
+            nouveau_statut=nouveau_statut,
             commentaire=f"Litige tranché ({decision}) : {motif}",
         )
+        destinataires = {course.vendeur.utilisateur_id: course.vendeur.utilisateur}
+        if course.livreur_id:
+            destinataires[course.livreur.utilisateur_id] = course.livreur.utilisateur
+        for destinataire in destinataires.values():
+            notifier(
+                destinataire,
+                "Litige tranché",
+                message,
+                "course",
+                {"course_id": str(course.id), "statut": nouveau_statut},
+            )
         journaliser(
             request,
             "course.litige_resolu",
             course,
-            {"decision": decision, "motif": motif},
+            {"decision": decision, "motif": motif, "statut": nouveau_statut},
         )
         return Response(AdminTransactionPaiementSerializer(transaction_paiement).data)
 
