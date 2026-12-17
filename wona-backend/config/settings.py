@@ -30,7 +30,7 @@ if not DEBUG and SECRET_KEY == _development_secret:
 
 ALLOWED_HOSTS = config(
     "ALLOWED_HOSTS",
-    default="localhost,127.0.0.1",
+    default="localhost,127.0.0.1,10.131.219.200",
     cast=Csv(),
 )
 
@@ -196,7 +196,11 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 
 CORS_ALLOWED_ORIGINS = config(
     "CORS_ALLOWED_ORIGINS",
-    default="http://localhost:3000,http://localhost:5173",
+    default=(
+        "http://localhost:3000,http://localhost:5173,"
+        "http://localhost:8081,http://127.0.0.1:8081,"
+        "http://10.131.219.200:8081"
+    ),
     cast=Csv(),
 )
 CORS_ALLOW_CREDENTIALS = False

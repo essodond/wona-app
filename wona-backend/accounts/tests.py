@@ -5,7 +5,7 @@ from rest_framework.test import APITestCase
 
 from core.utils import adresse_ip
 
-from .models import CodeOTP, Utilisateur
+from .models import AppareilNotification, CodeOTP, Utilisateur
 
 
 @override_settings(OTP_DEBUG_RETURN_CODE=True)
@@ -203,3 +203,36 @@ class AdresseIPTests(APITestCase):
     @override_settings(NUM_PROXIES=1)
     def test_valeur_invalide_rejetee(self):
         self.assertIsNone(adresse_ip(self.requete("pas-une-ip")))
+
+
+class AppareilNotificationTests(APITestCase):
+    def setUp(self):
+        self.utilisateur = Utilisateur.objects.create_user(
+            telephone="90112233", role="vendeur"
+        )
+        self.client.force_authenticate(self.utilisateur)
+
+    def enregistrer(self, jeton="ExponentPushToken[abc]"):
+        return self.client.post(
+            "/api/auth/appareil-notification/",
+            {"jeton": jeton, "plateforme": "android", "actif": True},
+            format="json",
+        )
+
+    def test_reenregistrement_du_meme_jeton_accepte(self):
+        self.assertEqual(self.enregistrer().status_code, status.HTTP_201_CREATED)
+        AppareilNotification.objects.update(actif=False)
+
+        reponse = self.enregistrer()
+
+        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(AppareilNotification.objects.count(), 1)
+        self.assertTrue(AppareilNotification.objects.get().actif)
+
+    def test_jeton_repris_par_un_autre_utilisateur(self):
+        self.enregistrer()
+        autre = Utilisateur.objects.create_user(telephone="90445566", role="livreur")
+        self.client.force_authenticate(autre)
+
+        self.assertEqual(self.enregistrer().status_code, status.HTTP_201_CREATED)
+        self.assertEqual(AppareilNotification.objects.get().utilisateur, autre)

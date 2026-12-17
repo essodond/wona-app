@@ -58,7 +58,14 @@ Valeur de `EXPO_PUBLIC_API_URL` :
 
 - émulateur Android : `http://10.0.2.2:8000/api` ;
 - simulateur iOS : `http://127.0.0.1:8000/api` ;
-- téléphone physique sur le même réseau Wi-Fi : `http://192.168.1.66:8000/api`.
+- téléphone physique sur le même réseau que le serveur : `http://10.131.219.200:8000/api`.
+
+Le serveur Django doit écouter sur toutes les interfaces avec
+`python manage.py runserver 0.0.0.0:8000`. Le téléphone doit pouvoir joindre
+`http://10.131.219.200:8000/api/health/` sur le réseau local. Si cette URL ne
+répond pas, vérifiez que le backend est démarré, que le pare-feu autorise le
+port 8000 et que l’adresse IP du serveur n’a pas changé. Redémarrez Expo après
+avoir modifié `EXPO_PUBLIC_API_URL`.
 
 Les notifications distantes nécessitent un development build ou une build EAS et un `EXPO_PUBLIC_EAS_PROJECT_ID`. Expo Go ne prend pas en charge toutes les fonctions de notifications distantes sur Android.
 

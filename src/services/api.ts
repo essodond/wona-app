@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import type {
   AppNotification,
   AvailableDelivery,
@@ -15,9 +14,8 @@ import type {
 } from '../types/api';
 import { tokenStorage } from './storage';
 
-const fallbackHost = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
 export const API_URL = (
-  process.env.EXPO_PUBLIC_API_URL || `http://${fallbackHost}:8000/api`
+  process.env.EXPO_PUBLIC_API_URL || 'http://10.131.219.200:8000/api'
 ).replace(/\/$/, '');
 
 const REQUEST_TIMEOUT_MS = 20_000;

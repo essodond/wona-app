@@ -80,6 +80,10 @@ class ConnexionAdminSerializer(TelephoneMixin, serializers.Serializer):
 
 
 class AppareilNotificationSerializer(serializers.ModelSerializer):
+    # Pas de validateur d'unicité : un appareil déjà connu se ré-enregistre à
+    # chaque lancement et la vue fait un update_or_create sur le jeton.
+    jeton = serializers.CharField(max_length=255, validators=[])
+
     class Meta:
         model = AppareilNotification
         fields = ["id", "jeton", "plateforme", "actif", "modifie_le"]
