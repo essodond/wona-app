@@ -54,6 +54,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "core.middleware.LimiteTailleRequeteMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -189,10 +190,54 @@ STORAGES = {
 }
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Stockage objet privé compatible S3 (Cloudflare R2). Sans STORAGE_S3_BUCKET,
+# les fichiers restent sur le disque local (développement et tests).
+STORAGE_S3_BUCKET = config("STORAGE_S3_BUCKET", default="").strip()
+STORAGE_S3_ENDPOINT_URL = config("STORAGE_S3_ENDPOINT_URL", default="").strip()
+STORAGE_S3_ACCESS_KEY_ID = config("STORAGE_S3_ACCESS_KEY_ID", default="").strip()
+STORAGE_S3_SECRET_ACCESS_KEY = config(
+    "STORAGE_S3_SECRET_ACCESS_KEY", default=""
+).strip()
+STORAGE_S3_REGION = config("STORAGE_S3_REGION", default="auto").strip()
+# Durée de validité des URL signées (10 minutes par défaut).
+STORAGE_URL_EXPIRE_SECONDS = config(
+    "STORAGE_URL_EXPIRE_SECONDS", default=600, cast=int
+)
+if STORAGE_S3_BUCKET:
+    if not (
+        STORAGE_S3_ENDPOINT_URL
+        and STORAGE_S3_ACCESS_KEY_ID
+        and STORAGE_S3_SECRET_ACCESS_KEY
+    ):
+        raise ImproperlyConfigured(
+            "STORAGE_S3_BUCKET exige STORAGE_S3_ENDPOINT_URL, "
+            "STORAGE_S3_ACCESS_KEY_ID et STORAGE_S3_SECRET_ACCESS_KEY."
+        )
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": STORAGE_S3_BUCKET,
+            "endpoint_url": STORAGE_S3_ENDPOINT_URL,
+            "access_key": STORAGE_S3_ACCESS_KEY_ID,
+            "secret_key": STORAGE_S3_SECRET_ACCESS_KEY,
+            "region_name": STORAGE_S3_REGION,
+            "signature_version": "s3v4",
+            "default_acl": None,
+            "querystring_auth": True,
+            "querystring_expire": STORAGE_URL_EXPIRE_SECONDS,
+            "file_overwrite": False,
+        },
+    }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+# Taille maximale d'une requête HTTP (en-tête Content-Length), fichiers et
+# champs compris. Refusée en 413 avant tout téléchargement en mémoire.
+LIMITE_REQUETE_OCTETS = config(
+    "LIMITE_REQUETE_OCTETS", default=8 * 1024 * 1024, cast=int
+)
 
 CORS_ALLOWED_ORIGINS = config(
     "CORS_ALLOWED_ORIGINS",

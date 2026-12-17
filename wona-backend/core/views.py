@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -41,6 +42,13 @@ class HealthView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        try:
+            connection.ensure_connection()
+        except Exception:
+            return Response(
+                {"status": "indisponible", "service": "wona-api"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return Response({"status": "ok", "service": "wona-api"})
 
 

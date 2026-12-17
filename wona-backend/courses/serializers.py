@@ -4,7 +4,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from accounts.validators import normaliser_telephone
-from core.fichiers import valider_taille_image
+from core.fichiers import url_signe, valider_taille_image
 from core.models import ParametresPlateforme
 
 from .models import (
@@ -280,13 +280,9 @@ class CourseSerializer(serializers.ModelSerializer):
         if livreur is None:
             return None
         request = self.context.get("request")
-        photo = None
-        if livreur.photo:
-            photo = (
-                request.build_absolute_uri(livreur.photo.url)
-                if request
-                else livreur.photo.url
-            )
+        photo = url_signe(livreur.photo)
+        if photo and request and photo.startswith("/"):
+            photo = request.build_absolute_uri(photo)
         course_active = obj.statut in STATUTS_ACTIFS
 
         def decimal_ou_none(valeur):
@@ -395,6 +391,8 @@ class CourseSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         if not self._peut_voir_apercu_pin(instance):
             data["code_pin_apercu"] = ""
+        data["photo_colis"] = url_signe(instance.photo_colis)
+        data["preuve_livraison"] = url_signe(instance.preuve_livraison)
         if self._est_masque(instance):
             data["destinataire_nom"] = "Informations après acceptation"
             data["destinataire_telephone"] = None
@@ -406,6 +404,8 @@ class CourseSerializer(serializers.ModelSerializer):
             data["arrivee_longitude"] = None
             data["instructions"] = ""
             data["montant_a_recuperer"] = None
+            data["photo_colis"] = None
+            data["preuve_livraison"] = None
             # Les lignes de paiement (dont le montant à encaisser) et
             # l'historique restent réservés aux participants.
             data["paiements"] = []

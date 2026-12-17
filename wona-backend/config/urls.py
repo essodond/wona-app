@@ -7,25 +7,33 @@ from core.places import PlaceAutocompleteView, PlaceDetailsView
 from core.views import HealthView
 
 
-urlpatterns = [
-    path("admin/", admin.site.urls),
-    path("api/health/", HealthView.as_view(), name="health"),
+api_patterns = [
+    path("health/", HealthView.as_view(), name="health"),
     path(
-        "api/localisation/autocomplete/",
+        "localisation/autocomplete/",
         PlaceAutocompleteView.as_view(),
         name="place-autocomplete",
     ),
     path(
-        "api/localisation/details/",
+        "localisation/details/",
         PlaceDetailsView.as_view(),
         name="place-details",
     ),
-    path("api/auth/", include("accounts.urls")),
-    path("api/vendeurs/", include("vendeurs.urls")),
-    path("api/livreurs/", include("livreurs.urls")),
-    path("api/courses/", include("courses.urls")),
-    path("api/administration/", include("core.urls")),
-    path("api/paiements/", include("paiements.urls")),
+    path("auth/", include("accounts.urls")),
+    path("vendeurs/", include("vendeurs.urls")),
+    path("livreurs/", include("livreurs.urls")),
+    path("courses/", include("courses.urls")),
+    path("administration/", include("core.urls")),
+    path("paiements/", include("paiements.urls")),
+]
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    # Version explicite de l'API pour les clients récents ; « /api/ » reste
+    # accepté pour les versions de l'application déjà installées. Les deux
+    # préfixes pointent vers les mêmes vues.
+    path("api/v1/", include(api_patterns)),
+    path("api/", include(api_patterns)),
 ]
 
 if settings.DEBUG:

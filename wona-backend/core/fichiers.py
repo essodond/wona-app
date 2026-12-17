@@ -107,3 +107,20 @@ class ValidateurTaille:
 
 valider_taille_image = ValidateurTaille(6)
 valider_document = ValidateurFichier(("jpg", "jpeg", "png", "pdf"), 5)
+
+
+def url_signe(fichier):
+    """URL temporaire d'un fichier privé (10 min avec le stockage objet).
+
+    Avec Cloudflare R2 / S3, ``fichier.url`` produit une URL signée valable
+    ``STORAGE_URL_EXPIRE_SECONDS``. En local, l'URL de développement est
+    renvoyée telle quelle. Un fichier absent ne fait jamais échouer l'API.
+    """
+
+    if not fichier:
+        return None
+    try:
+        return fichier.url
+    except (ValueError, OSError):
+        return None
+

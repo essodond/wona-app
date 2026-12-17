@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16
+    env:
+      POSTGRES_USER: wona
+      POSTGRES_PASSWORD: wona
+      POSTGRES_DB: wona_test
+    ports:
+      - 5432:5432
+    options: >-
+      --health-cmd "pg_isready -U wona -d wona_test"
+      --health-interval 5s
+      --health-timeout 5s
+      --health-retries 10
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wona-backend
+    env:
+      DEBUG: "True"
+      SECRET_KEY: cle-ci-uniquement-pour-les-tests-0123456789-abcdefghijklmnop
+      DATABASE_URL: postgres://wona:wona@localhost:5432/wona_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: wona-backend/requirements.txt
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+      - name: Vérifier les migrations
+        run: python manage.py makemigrations --check --dry-run
+      - name: Vérifier la configuration de production
+        env:
+          DEBUG: "False"
+          SECRET_KEY: cle-de-verification-deploy-0123456789-abcdefghijklmnopqrstuvwxyz
+          ALLOWED_HOSTS: api.example.test
+          OTP_DEBUG_RETURN_CODE: "False"
+          SMS_PROVIDER_URL: https://sms.example.test/envoi
+          PAIEMENT_PRESTATAIRE: simule
+          PAIEMENT_SIMULE_AUTORISE: "True"
+          PAIEMENT_SIMULE_SECRET: ssssssssssssssssssssssssssssssssssssssss
+          PAIEMENT_SIMULE_AUTO_CONFIRMER: "False"
+        run: python manage.py check --deploy --fail-level WARNING
+      - name: Tests
+        run: python manage.py test --noinput
+
+  admin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin-web/package-lock.json
+      - name: Installer les dépendances
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build et tests
+        run: npm test
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Installer les dépendances
+        run: npm ci
+      - name: Vérification TypeScript
+        run: npx tsc --noEmit
+      - name: Export Android (bundle de production)
+        env:
+          EXPO_PUBLIC_API_URL: https://api.example.test/api
+        run: npx expo export --platform android --output-dir /tmp/wona-export

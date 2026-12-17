@@ -99,3 +99,21 @@ class GardeFousConfigurationTests(SimpleTestCase):
         )
         self.assertNotEqual(resultat.returncode, 0)
         self.assertIn("PAIEMENT_SIMULE_AUTORISE", resultat.stderr)
+
+    def test_stockage_objet_sans_identifiants_refuse(self):
+        resultat = charger_configuration(
+            DEBUG="False",
+            SECRET_KEY=CLE_FACTICE,
+            OTP_DEBUG_RETURN_CODE="False",
+            SMS_PROVIDER_URL="https://sms.example.test/envoi",
+            PAIEMENT_PRESTATAIRE="simule",
+            PAIEMENT_SIMULE_AUTORISE="True",
+            PAIEMENT_SIMULE_SECRET="s" * 40,
+            PAIEMENT_SIMULE_AUTO_CONFIRMER="False",
+            STORAGE_S3_BUCKET="wona-prive",
+            STORAGE_S3_ENDPOINT_URL="https://compte.r2.cloudflarestorage.com",
+            STORAGE_S3_ACCESS_KEY_ID="",
+            STORAGE_S3_SECRET_ACCESS_KEY="",
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("STORAGE_S3_ACCESS_KEY_ID", resultat.stderr)
